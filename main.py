@@ -1,0 +1,82 @@
+import json
+from fastapi.responses import FileResponse
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, APIRouter
+from Request_common.loginRequest import LoginRequest
+from common.exceptionHandlers import (
+    business_exception_handler,
+    http_exception_handler,
+    validation_exception_handler,
+    unhandled_exception_handler,
+)
+from common.player import Player
+from common.playerManager import PlayManager
+from common.room import RoomManager
+from server.connectionManager import ConnectionManager
+
+manager = ConnectionManager()
+player_manager=PlayManager()
+room_manager = RoomManager()
+app = FastAPI()
+
+router = APIRouter(prefix="/Mini Liar's Bar", tags=["Mini Liar's Bar"])
+
+
+app.add_exception_handler(BusinessException, business_exception_handler) # type: ignore
+app.add_exception_handler(HTTPException, http_exception_handler) # type: ignore
+app.add_exception_handler(RequestValidationError, validation_exception_handler) # type: ignore
+app.add_exception_handler(Exception, unhandled_exception_handler)
+
+@app.get("/")
+def index():
+    return FileResponse("index.html")
+
+app.include_router(router)
+
+@app.websocket("/ws")
+async def websocket_endpoint(websocket: WebSocket):
+    await websocket.accept()
+    while True:
+        data = await websocket.receive_text()
+        await websocket.send_text(f"Message text was: {data}")
+
+
+
+
+
+
+
+
+async def send(ws, msg):
+    await ws.send_text(json.dumps(msg, ensure_ascii=False))
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+@app.post("/login")
+async def login(login_request: LoginRequest):
+    """
+    登录接口，返回玩家信息
+    """
+    player = Player(id=login_request.player_id)
+    player_manager.add_player(player)
+    return player
