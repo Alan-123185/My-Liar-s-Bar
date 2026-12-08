@@ -12,6 +12,20 @@ class CreateRoomResponse(CommonResponse):
     room_id: str
 
 
+class StartGameResponse(CommonResponse):
+    type:str="start_game"
+    player_id:str
+    current_cards:list[Pocker]
+    target_type:str
+
+
+class NewTurnResponse(CommonResponse):
+    type:str="new_turn"
+    player_id:str
+    current_cards:list[Pocker]
+    target_type:str
+
+
 class JoinRoomResponse(CommonResponse):
     type: str = "join_room"
     room_id: str
@@ -25,7 +39,20 @@ class LeaveRoomResponse(CommonResponse):
     room_id:str
 
 
-class PlayCardResponse(CommonResponse):
+class SelfPlayCardResponse(CommonResponse):
     type: str = "play_card"
     player_id: str
     card: list[Pocker]
+
+class OtherPlayCardResponse(CommonResponse):
+    type: str = "play_card"
+    player_id: str
+    card_count: int
+
+
+class ChallengeResponse(CommonResponse):
+    type: str = "challenge"
+    player_id: str
+    result: bool
+    judge_result:bool
+    really_cards: list[Pocker]

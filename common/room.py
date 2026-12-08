@@ -14,9 +14,12 @@ class Room(BaseModel):
     players: list[Player]    #到时候开局把这个打乱
     room_id: str|None=None   #只有一个玩家的时候,房间号为空
     is_start: bool = False
-    current_turn: int = 0
+    current_turn: str|None=None  #改为存player_id
+    target_type: Literal[POCKER_TYPE.MOON, POCKER_TYPE.SUN,POCKER_TYPE.STAR]|None = None
     owner_id: str|None = None  #房主id
     pocker_heap: PockerHeap|None = None
+    last_cards: list[Pocker]|None = None   #存储上家打出来的牌
+    alive_players: list[Player] = []   #游戏中存活的玩家
 
 
     def add_player(self,player:Player)-> bool:
@@ -46,10 +49,14 @@ class Room(BaseModel):
 
 
     def play_cards(self, player: Player, cards: list[Pocker]) -> bool:
+        # 判断是否进行强制质疑
         if player.room_id != self.room_id:
             raise BusinessException("玩家不在房间中")
-        if player.id != self.players[self.current_turn].id:
+        if player.id != self._get_current_player().id:
             raise BusinessException("不是该玩家的回合")
+        alive_players = [p for p in self.alive_players if p.current_pocker]
+        if len(alive_players) == 1 and alive_players[0].id == player.id:
+            raise BusinessException("该玩家只能质疑上家")
         # 检查玩家是否拥有这些牌
         if Counter(cards) - Counter(player.current_pocker):
             raise BusinessException("玩家没有这些牌")
@@ -57,7 +64,8 @@ class Room(BaseModel):
         for card in cards:
             player.current_pocker.remove(card)
         # 更新当前回合
-        self.current_turn = (self.current_turn + 1) % len(self.players)
+        self.current_turn = self._get_next_player(self.current_turn).id
+        self.last_cards = cards
         return True
 
 
@@ -77,30 +85,62 @@ class Room(BaseModel):
             player.gun=Gun()
             player.is_alive=True
         random.shuffle(self.players)
+        self.current_turn=self.players[0].id
+        self.alive_players = list(self.players)
         return True
 
-    def challenge(self, player: Player,played_cards: list[Pocker],target_type:Literal[POCKER_TYPE.MOON, POCKER_TYPE.SUN,POCKER_TYPE.STAR]) -> bool:
+
+    def challenge(self, player: Player) -> bool:
         if player.room_id != self.room_id:
             raise BusinessException("玩家不在房间中")
-        if player.id != self.players[self.current_turn].id:
+        if player.id != self._get_current_player().id:
             raise BusinessException("不是该玩家的回合")
+        if not player.is_alive:
+            raise BusinessException("玩家已死亡,无法挑战")
         # 处理挑战逻辑
-        return any(card.type != target_type for card in played_cards)
+        return any(card.type != self.target_type for card in self.last_cards)
 
 
-    def new_turn(self) -> Player:
-        self.current_turn = (self.current_turn + 1) % len(self.players)
+    def new_turn(self):
+        alive_players = self.alive_players
         self.pocker_heap = PockerHeap()
+        self.target_type= random.choice([POCKER_TYPE.MOON, POCKER_TYPE.SUN,POCKER_TYPE.STAR])
         # 发牌
-        hands = self.pocker_heap.output(len(self.players))
-        for i, p in enumerate(self.players):
+        hands = self.pocker_heap.output(len(alive_players))
+        for i, p in enumerate(alive_players):
             p.current_pocker = hands[i]
 
-    def judge(self,player:Player)-> bool:
-        return player.gun.shot()
 
 
 
+    def judge(self,player:Player) :   #返回最后的评判结果以及下一个回合第一个出牌的玩家id
+        if player.gun.shot():
+            player.is_alive=False
+            self.alive_players.remove(player)
+            return True,self._get_next_player(player.id).id
+        return False,player.id
+
+
+    def _get_current_player(self) -> Player:
+        for p in self.alive_players:
+            if p.id == self.current_turn:
+                return p
+        raise BusinessException("当前回合玩家不在存活玩家列表中")
+
+
+    def get_last_player(self) -> Player:
+        for p in self.alive_players:
+            if p.id == self.current_turn:
+                return self.alive_players[(self.alive_players.index(p) - 1) % len(self.alive_players)]
+        raise BusinessException("当前回合玩家不在存活玩家列表中")
+
+
+    #这个函数用来找某个玩家的下家
+    def _get_next_player(self,player_id:str) -> Player:
+        for i, p in enumerate(self.alive_players):
+            if p.id == player_id:
+                return self.alive_players[(i + 1) % len(self.alive_players)]
+        raise BusinessException("当前玩家不在存活玩家列表中")
 
 
 class RoomManager(BaseModel):

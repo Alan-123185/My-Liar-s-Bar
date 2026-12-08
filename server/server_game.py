@@ -1,7 +1,26 @@
 from common.playerManager import PlayManager
 from common.room import RoomManager
+from request_schema import (
+    ChallengeRequest,
+    CreateRoomRequest,
+    JoinRoomRequest,
+    LeaveRoomRequest,
+    PlayCardRequest,
+    StartGameRequest,
+)
 from server.connectionManager import ConnectionManager
 from server.handlers import handlers
+
+
+# 消息类型 -> 对应的 request 模型，用来把客户端发来的 data 还原成强类型对象
+REQUEST_TYPES = {
+    "create_room": CreateRoomRequest,
+    "join_room": JoinRoomRequest,
+    "leave_room": LeaveRoomRequest,
+    "play_cards": PlayCardRequest,
+    "start_game": StartGameRequest,
+    "challenge": ChallengeRequest,
+}
 
 
 async def dispatch(
@@ -12,10 +31,14 @@ async def dispatch(
     room_manager: RoomManager,
 ):
     msg_type = message.get("type")
-    handler = handlers.get(msg_type)
-    if handler is None:
+    handler = handlers.function.get(msg_type)
+    request_cls = REQUEST_TYPES.get(msg_type)
+    if handler is None or request_cls is None:
         await manager.send_to_player(player_id, {"type": "error", "data": {"message": f"未知消息类型:{msg_type}"}})
         return
-    await handler(player_id, message.get("data", {}), manager, player_manager, room_manager)
-
+    # player_id 只信连接本身，不取客户端在 data 里传的
+    data = dict(message.get("data", {}))
+    data["player_id"] = player_id
+    request = request_cls(**data)
+    await handler(request, manager, player_manager, room_manager)
 

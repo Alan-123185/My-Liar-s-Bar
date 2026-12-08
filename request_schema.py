@@ -12,6 +12,18 @@ class CreateRoomRequest(CommonRequest):
     player_id: str
 
 
+
+class StartGameRequest(CommonRequest):
+    type: str = "start_game"
+    room_id: str
+    player_id: str
+
+class ChallengeRequest(CommonRequest):
+    type: str = "challenge"
+    room_id: str
+    player_id: str
+
+
 class JoinRoomRequest(CommonRequest):
     type: str = "join_room"
     player_id: str

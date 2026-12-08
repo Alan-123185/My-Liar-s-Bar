@@ -1,7 +1,8 @@
 import json
 from fastapi.responses import FileResponse
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, APIRouter
-from Request_common.loginRequest import LoginRequest
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, APIRouter, HTTPException
+from fastapi.exceptions import RequestValidationError
+from common.exceptions import BusinessException
 from common.exceptionHandlers import (
     business_exception_handler,
     http_exception_handler,
@@ -11,7 +12,9 @@ from common.exceptionHandlers import (
 from common.player import Player
 from common.playerManager import PlayManager
 from common.room import RoomManager
+from request_schema import LoginRequest
 from server.connectionManager import ConnectionManager
+from server.server_game import dispatch
 
 manager = ConnectionManager()
 player_manager=PlayManager()
@@ -43,11 +46,7 @@ async def websocket_endpoint(websocket: WebSocket):
     try:
         while True:
             data = await websocket.receive_json()
-            
-
-
-
-
+            await dispatch(player_id, data, manager, player_manager, room_manager)
 
 
 
@@ -66,13 +65,6 @@ async def websocket_endpoint(websocket: WebSocket):
 
 async def send(ws, msg):
     await ws.send_text(json.dumps(msg, ensure_ascii=False))
-
-
-
-
-
-
-
 
 
 

@@ -1,8 +1,10 @@
 from common.exceptions import BusinessException
 from common.playerManager import PlayManager
 from common.room import RoomManager
-from request_schema import CreateRoomRequest, JoinRoomRequest, LeaveRoomRequest, PlayCardRequest
-from response_schama import CreateRoomResponse, JoinRoomResponse, LeaveRoomResponse, PlayCardResponse
+from request_schema import CreateRoomRequest, JoinRoomRequest, LeaveRoomRequest, PlayCardRequest, ChallengeRequest, \
+    StartGameRequest
+from response_schama import CreateRoomResponse, JoinRoomResponse, LeaveRoomResponse, SelfPlayCardResponse, \
+    OtherPlayCardResponse, ChallengeResponse, StartGameResponse, NewTurnResponse
 from server.connectionManager import ConnectionManager
 from server.handlers import handlers
 
@@ -63,7 +65,7 @@ async def handle_leave_room(leave_room_request:LeaveRoomRequest,manager:Connecti
 
 
 
-@handlers.register("play cards")
+@handlers.register("play_cards")
 async def handle_play_cards(play_card_request:PlayCardRequest, manager: ConnectionManager, player_manager: PlayManager, room_manager: RoomManager):
     """
     处理玩家出牌的请求
@@ -81,24 +83,86 @@ async def handle_play_cards(play_card_request:PlayCardRequest, manager: Connecti
     room.play_cards(player, cards)
     # 广播给房间里的其他玩家
     for p in room.players:
-        await manager.send_to_player(p.id, PlayCardResponse(player_id=player.id,card=cards).model_dump())
+        if p.id==player.id:
+            await manager.send_to_player(p.id, SelfPlayCardResponse(player_id=player.id,card=cards).model_dump())
+        else:
+            await manager.send_to_player(p.id, OtherPlayCardResponse(player_id=player.id,card_count=len(cards)).model_dump())
 
 
-@handlers.register("begin_game")
-async def handle_begin_game(data: dict, manager: ConnectionManager, player_manager: PlayManager, room_manager: RoomManager):
+
+
+
+
+@handlers.register("start_game")
+async def handle_begin_game(start_game_request: StartGameRequest, manager: ConnectionManager, player_manager: PlayManager, room_manager: RoomManager):
     """
     处理开始游戏的请求
     """
-    room_id = data.get("room_id")
-    player_id = data.get("player_id")
+    room_id = start_game_request.room_id
+    player_id=start_game_request.player_id
     player = player_manager.get_player(player_id)
     if not player:
         raise BusinessException("玩家不存在")
     room = room_manager.get_room(room_id)
     if not room:
         raise BusinessException("房间不存在")
-    # 开始游戏逻辑
-    room.start_game()
+    # 开始游戏 初始化
+    room.start_game(player)
+    room.new_turn()
+    for p in room.players:
+        await manager.send_to_player(p.id, StartGameResponse(target_type=room.target_type,player_id=p.id,current_cards=p.current_pocker).model_dump())
+
+
+
+
+
+@handlers.register("challenge")
+async def handle_challenge(challenge_request: ChallengeRequest, manager: ConnectionManager, player_manager: PlayManager, room_manager: RoomManager):
+    """
+    处理玩家质疑的请求
+    """
+    player_id = challenge_request.player_id
+    player = player_manager.get_player(player_id)
+    if not player :
+        raise BusinessException("玩家不存在")
+    room = room_manager.get_room(challenge_request.room_id)
+    if not room:
+        raise BusinessException("房间不存在")
+    # 处理质疑逻辑
+    result = room.challenge(player)
+    is_die:bool
+    if not result:
+        # 如果质疑失败，玩家死亡
+        is_die,next_one=room.judge(player)
+        room.current_turn=next_one
+    else:
+        is_die,next_one=room.judge(room.get_last_player())
+        room.current_turn=next_one
+    really_card = room.last_cards
     # 广播给房间里的所有玩家
     for p in room.players:
-        await manager.send_to_player(p.id, {"type": "game_started", "data": {"room_id": room.room_id}})
+        await manager.send_to_player(p.id, ChallengeResponse(judge_result=is_die,player_id=player.id,result=result,really_cards=really_card).model_dump())
+    # 结算完进入下一轮：重新发牌，逐人发（手牌是私有信息，不能广播）
+    room.new_turn()
+    for p in room.alive_players:
+        await manager.send_to_player(p.id, NewTurnResponse(player_id=p.id,current_cards=p.current_pocker,target_type=room.target_type).model_dump())
+
+
+#
+# @handlers.register("judge")
+# async def handle_judge(data: dict, manager: ConnectionManager, player_manager: PlayManager, room_manager: RoomManager):
+#     """
+#     处理裁判的请求
+#     """
+#     room_id = data.get("room_id")
+#     player_id = data.get("player_id")
+#     player = player_manager.get_player(player_id)
+#     if not player:
+#         raise BusinessException("玩家不存在")
+#     room = room_manager.get_room(room_id)
+#     if not room:
+#         raise BusinessException("房间不存在")
+#     # 裁判逻辑
+#     # 广播给房间里的所有玩家
+#     for p in room.players:
+#         await manager.send_to_player(p.id, {"type": "judged", "data": {"room_id": room.room_id}})
