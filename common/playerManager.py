@@ -8,25 +8,27 @@ class PlayManager(BaseModel):
     """
     玩家管理类
     """
-    players: list[Player] = []
+    players: dict[str,Player]={}
 
 
     def add_player(self, player: Player) -> bool:
-        if player in self.players:
+        if player.id in self.players:
             raise BusinessException("玩家已存在")
-        self.players.append(player)
+        self.players[player.id] = player
         return True
 
 
     def remove_player(self, player: Player):
-        if player not in self.players:
+        if player.id not in self.players:
             raise BusinessException("玩家不存在")
-        self.players.remove(player)
+        del self.players[player.id]
         return True
 
+    def get_player(self, player_id: str) -> Player|None:
+        return self.players.get(player_id)
 
-    def get_players(self) -> list[Player]:
-        return self.players
+    def list_players(self) -> list[Player]:
+        return list(self.players.values())
 
 
 

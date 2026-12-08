@@ -1,0 +1,36 @@
+from pydantic import BaseModel, Field
+
+from common.pocker import Pocker
+
+
+class CommonRequest(BaseModel):
+    type:str
+    player_id:str
+
+class CreateRoomRequest(CommonRequest):
+    type: str = "create_room"
+    player_id: str
+
+
+class JoinRoomRequest(CommonRequest):
+    type: str = "join_room"
+    player_id: str
+    room_id: str
+
+
+class LoginRequest(BaseModel):
+    player_id: str=Field(max_length=20,min_length=1)
+
+
+class LeaveRoomRequest(CommonRequest):
+    type: str = "leave_room"
+    player_id: str
+    target_player_id: str
+    room_id: str
+
+
+class PlayCardRequest(CommonRequest):
+    type: str = "play_card"
+    player_id: str
+    room_id: str
+    card: list[Pocker]

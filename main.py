@@ -35,9 +35,27 @@ app.include_router(router)
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
-    while True:
-        data = await websocket.receive_text()
-        await websocket.send_text(f"Message text was: {data}")
+    player_id = websocket.query_params.get("player_id")
+    if player_id is None:
+        await websocket.close()
+        return
+    await manager.connect(player_id, websocket)
+    try:
+        while True:
+            data = await websocket.receive_json()
+            
+
+
+
+
+
+
+
+
+
+
+    except WebSocketDisconnect:
+        manager.disconnect(player_id)
 
 
 

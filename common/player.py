@@ -10,9 +10,10 @@ from common.pocker import Pocker
 class Player(BaseModel):
     id:str
     gun:Gun|None=None
-    room_id:str|None=None
     current_pocker:list[Pocker]|None=None
     is_alive:bool|None=None
+    is_ready:bool|None=None
+    room_id:str|None=None
     # 玩家状态:空闲,游戏中,在房间
     status:Literal["playing","in_room","idle"]="idle"
 
@@ -37,6 +38,14 @@ class Player(BaseModel):
             except Exception as e:
                 raise BusinessException(f"出牌异常:{e}")
         return pocker_list
+
+
+    def set_ready(self):
+        if not self.is_ready:
+            self.is_ready = True
+        else:
+            self.is_ready = False
+
 
 
 
