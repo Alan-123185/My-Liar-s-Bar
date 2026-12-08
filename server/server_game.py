@@ -6,6 +6,7 @@ from request_schema import (
     JoinRoomRequest,
     LeaveRoomRequest,
     PlayCardRequest,
+    ReadyRequest,
     StartGameRequest,
 )
 from server.connectionManager import ConnectionManager
@@ -20,6 +21,7 @@ REQUEST_TYPES = {
     "play_cards": PlayCardRequest,
     "start_game": StartGameRequest,
     "challenge": ChallengeRequest,
+    "ready_game": ReadyRequest,
 }
 
 

@@ -16,7 +16,7 @@ class StartGameResponse(CommonResponse):
     type:str="start_game"
     player_id:str
     current_cards:list[Pocker]
-    target_type:str
+    target_type:int
 
 
 class NewTurnResponse(CommonResponse):
@@ -30,6 +30,18 @@ class JoinRoomResponse(CommonResponse):
     type: str = "join_room"
     room_id: str
     player_list: list[Player]
+
+
+class ReadyResponse(CommonResponse):
+    type: str = "ready_game"
+    player_id: str
+    is_ready: bool
+    player_list: list[Player]
+
+
+class GameOverResponse(CommonResponse):
+    type: str = "game_over"
+    winner_id: str
 
 
 class LeaveRoomResponse(CommonResponse):

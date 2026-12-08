@@ -2,11 +2,12 @@ from common.exceptions import BusinessException
 from common.playerManager import PlayManager
 from common.room import RoomManager
 from request_schema import CreateRoomRequest, JoinRoomRequest, LeaveRoomRequest, PlayCardRequest, ChallengeRequest, \
-    StartGameRequest
+    StartGameRequest, ReadyRequest
 from response_schama import CreateRoomResponse, JoinRoomResponse, LeaveRoomResponse, SelfPlayCardResponse, \
-    OtherPlayCardResponse, ChallengeResponse, StartGameResponse, NewTurnResponse
+    OtherPlayCardResponse, ChallengeResponse, StartGameResponse, NewTurnResponse, ReadyResponse, GameOverResponse
 from server.connectionManager import ConnectionManager
 from server.handlers import handlers
+from tool import judge_game_over
 
 
 @handlers.register("create_room")
@@ -62,6 +63,8 @@ async def handle_leave_room(leave_room_request:LeaveRoomRequest,manager:Connecti
         await manager.send_to_player(p.id,LeaveRoomResponse(player_list=room.players,room_id=room_id,player_id=target_player.id).model_dump())
     # 通知离开的玩家
     await manager.send_to_player(target_player.id,LeaveRoomResponse(player_id=target_player.id,room_id=room_id).model_dump())
+
+
 
 
 
@@ -143,26 +146,32 @@ async def handle_challenge(challenge_request: ChallengeRequest, manager: Connect
     for p in room.players:
         await manager.send_to_player(p.id, ChallengeResponse(judge_result=is_die,player_id=player.id,result=result,really_cards=really_card).model_dump())
     # 结算完进入下一轮：重新发牌，逐人发（手牌是私有信息，不能广播）
+    #检查游戏是否结束
+    if judge_game_over(room):
+        # 游戏结束，广播游戏结束消息
+        for p in room.players:
+            await manager.send_to_player(p.id, GameOverResponse(winner_id=room.alive_players[0].id).model_dump())
+        return
     room.new_turn()
     for p in room.alive_players:
         await manager.send_to_player(p.id, NewTurnResponse(player_id=p.id,current_cards=p.current_pocker,target_type=room.target_type).model_dump())
 
 
-#
-# @handlers.register("judge")
-# async def handle_judge(data: dict, manager: ConnectionManager, player_manager: PlayManager, room_manager: RoomManager):
-#     """
-#     处理裁判的请求
-#     """
-#     room_id = data.get("room_id")
-#     player_id = data.get("player_id")
-#     player = player_manager.get_player(player_id)
-#     if not player:
-#         raise BusinessException("玩家不存在")
-#     room = room_manager.get_room(room_id)
-#     if not room:
-#         raise BusinessException("房间不存在")
-#     # 裁判逻辑
-#     # 广播给房间里的所有玩家
-#     for p in room.players:
-#         await manager.send_to_player(p.id, {"type": "judged", "data": {"room_id": room.room_id}})
+
+@handlers.register("ready_game")
+async def handle_ready_game(ready_game_request: ReadyRequest, manager: ConnectionManager, player_manager: PlayManager, room_manager: RoomManager):
+    """
+    处理玩家准备的请求
+    """
+    player_id = ready_game_request.player_id
+    player = player_manager.get_player(player_id)
+    if not player:
+        raise BusinessException("玩家不存在")
+    room = room_manager.get_room(ready_game_request.room_id)
+    if not room:
+        raise BusinessException("房间不存在")
+    # 设置玩家为准备状态
+    player.set_ready()
+    # 广播给房间里的所有玩家
+    for p in room.players:
+        await manager.send_to_player(p.id, ReadyResponse(player_id=player.id,is_ready=player.is_ready,player_list=room.players).model_dump())

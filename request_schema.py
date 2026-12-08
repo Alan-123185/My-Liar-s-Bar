@@ -18,6 +18,11 @@ class StartGameRequest(CommonRequest):
     room_id: str
     player_id: str
 
+class ReadyRequest(CommonRequest):
+    type: str = "ready_game"
+    room_id: str
+    player_id: str
+
 class ChallengeRequest(CommonRequest):
     type: str = "challenge"
     room_id: str

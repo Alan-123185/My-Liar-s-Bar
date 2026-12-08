@@ -21,7 +21,7 @@ player_manager=PlayManager()
 room_manager = RoomManager()
 app = FastAPI()
 
-router = APIRouter(prefix="/Mini Liar's Bar", tags=["Mini Liar's Bar"])
+router = APIRouter(prefix="/Mini Liar's Bar", tags=["My Liar's Bar"])
 
 
 app.add_exception_handler(BusinessException, business_exception_handler) # type: ignore
@@ -47,34 +47,8 @@ async def websocket_endpoint(websocket: WebSocket):
         while True:
             data = await websocket.receive_json()
             await dispatch(player_id, data, manager, player_manager, room_manager)
-
-
-
-
-
-
     except WebSocketDisconnect:
         manager.disconnect(player_id)
-
-
-
-
-
-
-
-
-async def send(ws, msg):
-    await ws.send_text(json.dumps(msg, ensure_ascii=False))
-
-
-
-
-
-
-
-
-
-
 
 
 

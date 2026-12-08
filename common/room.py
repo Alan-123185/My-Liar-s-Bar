@@ -1,6 +1,5 @@
 import random
 from typing import Counter, Literal
-
 from pydantic import BaseModel
 from common.exceptions import BusinessException
 from common.gun import Gun
@@ -97,9 +96,11 @@ class Room(BaseModel):
             raise BusinessException("不是该玩家的回合")
         if not player.is_alive:
             raise BusinessException("玩家已死亡,无法挑战")
-        # 处理挑战逻辑
-        return any(card.type != self.target_type for card in self.last_cards)
-
+        # 处理挑战逻辑  这个地方有问题 因为魔术师能够变成任何牌
+        return any(
+            card.type != self.target_type and card.type != POCKER_TYPE.MAGIC
+            for card in self.last_cards
+        )
 
     def new_turn(self):
         alive_players = self.alive_players
