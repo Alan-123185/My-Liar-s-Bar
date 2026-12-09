@@ -1,5 +1,5 @@
 import random
-from typing import Counter, Literal
+from typing import Any, Counter, Literal
 from pydantic import BaseModel
 from common.exceptions import BusinessException
 from common.gun import Gun
@@ -19,6 +19,8 @@ class Room(BaseModel):
     pocker_heap: PockerHeap|None = None
     last_cards: list[Pocker]|None = None   #存储上家打出来的牌
     alive_players: list[Player] = []   #游戏中存活的玩家
+    turn_task: Any = None   #当前回合的超时定时任务
+    turn_deadline: float|None = None   #当前回合截止时间戳(供前端倒计时)
 
 
     def add_player(self,player:Player)-> bool:

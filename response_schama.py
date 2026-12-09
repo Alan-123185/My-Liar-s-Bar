@@ -18,6 +18,7 @@ class StartGameResponse(CommonResponse):
     current_cards:list[Pocker]
     target_type:int
     current_turn:str
+    turn_deadline:float
 
 
 class NewTurnResponse(CommonResponse):
@@ -26,6 +27,7 @@ class NewTurnResponse(CommonResponse):
     current_cards:list[Pocker]
     target_type:int
     current_turn:str
+    turn_deadline:float
 
 
 class JoinRoomResponse(CommonResponse):
@@ -58,12 +60,14 @@ class SelfPlayCardResponse(CommonResponse):
     player_id: str
     card: list[Pocker]
     current_turn: str
+    turn_deadline: float
 
 class OtherPlayCardResponse(CommonResponse):
     type: str = "play_cards"
     player_id: str
     card_count: int
     current_turn: str
+    turn_deadline: float
 
 
 class ChallengeResponse(CommonResponse):
@@ -73,3 +77,4 @@ class ChallengeResponse(CommonResponse):
     judge_result:bool
     really_cards: list[Pocker]
     current_turn: str
+    turn_deadline: float

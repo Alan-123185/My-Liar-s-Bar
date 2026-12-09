@@ -10,6 +10,7 @@ from response_schama import CreateRoomResponse, JoinRoomResponse, LeaveRoomRespo
 from server.connectionManager import ConnectionManager
 from server.handlers import handlers
 from tool import judge_game_over
+from server.turnTimer import cancel_turn_timer, start_turn_timer
 
 
 @handlers.register("create_room")
@@ -89,12 +90,14 @@ async def handle_play_cards(play_card_request:PlayCardRequest, manager: Connecti
         #超时随机打出一张牌
         cards=[player.current_pocker[random.randint(0,len(player.current_pocker)-1)]]
     room.play_cards(player, cards)
+    # 出牌成功，进入下家的回合，重起超时表
+    start_turn_timer(room, manager, player_manager, room_manager)
     # 广播给房间里的其他玩家
     for p in room.players:
         if p.id==player.id:
-            await manager.send_to_player(p.id, SelfPlayCardResponse(player_id=player.id,card=cards,current_turn=room.current_turn).model_dump())
+            await manager.send_to_player(p.id, SelfPlayCardResponse(player_id=player.id,card=cards,current_turn=room.current_turn,turn_deadline=room.turn_deadline).model_dump())
         else:
-            await manager.send_to_player(p.id, OtherPlayCardResponse(player_id=player.id,card_count=len(cards),current_turn=room.current_turn).model_dump())
+            await manager.send_to_player(p.id, OtherPlayCardResponse(player_id=player.id,card_count=len(cards),current_turn=room.current_turn,turn_deadline=room.turn_deadline).model_dump())
 
 
 
@@ -117,8 +120,10 @@ async def handle_begin_game(start_game_request: StartGameRequest, manager: Conne
     # 开始游戏 初始化
     room.start_game(player)
     room.new_turn()
+    # 开局，给先手起表
+    start_turn_timer(room, manager, player_manager, room_manager)
     for p in room.players:
-        await manager.send_to_player(p.id, StartGameResponse(target_type=room.target_type,player_id=p.id,current_cards=p.current_pocker,current_turn=room.current_turn).model_dump())
+        await manager.send_to_player(p.id, StartGameResponse(target_type=room.target_type,player_id=p.id,current_cards=p.current_pocker,current_turn=room.current_turn,turn_deadline=room.turn_deadline).model_dump())
 
 
 
@@ -147,19 +152,25 @@ async def handle_challenge(challenge_request: ChallengeRequest, manager: Connect
         is_die,next_one=room.judge(room.get_last_player())
         room.current_turn=next_one
     really_card = room.last_cards
+    game_over = judge_game_over(room)
+    if game_over:
+        # 游戏结束，销掉当前回合的表
+        cancel_turn_timer(room)
+    else:
+        # 结算完进入下一轮，重起表
+        start_turn_timer(room, manager, player_manager, room_manager)
     # 广播给房间里的所有玩家
     for p in room.players:
-        await manager.send_to_player(p.id, ChallengeResponse(judge_result=is_die,player_id=player.id,result=result,really_cards=really_card,current_turn=room.current_turn).model_dump())
-    # 结算完进入下一轮：重新发牌，逐人发（手牌是私有信息，不能广播）
-    #检查游戏是否结束
-    if judge_game_over(room):
+        await manager.send_to_player(p.id, ChallengeResponse(judge_result=is_die,player_id=player.id,result=result,really_cards=really_card,current_turn=room.current_turn,turn_deadline=room.turn_deadline).model_dump())
+    if game_over:
         # 游戏结束，广播游戏结束消息
         for p in room.players:
             await manager.send_to_player(p.id, GameOverResponse(winner_id=room.alive_players[0].id).model_dump())
         return
+    # 进入下一轮：重新发牌，逐人发（手牌是私有信息，不能广播）
     room.new_turn()
     for p in room.alive_players:
-        await manager.send_to_player(p.id, NewTurnResponse(player_id=p.id,current_cards=p.current_pocker,target_type=room.target_type,current_turn=room.current_turn).model_dump())
+        await manager.send_to_player(p.id, NewTurnResponse(player_id=p.id,current_cards=p.current_pocker,target_type=room.target_type,current_turn=room.current_turn,turn_deadline=room.turn_deadline).model_dump())
 
 
 
