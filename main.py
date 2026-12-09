@@ -1,7 +1,6 @@
-import json
-from fastapi.responses import FileResponse
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, APIRouter, HTTPException
 from fastapi.exceptions import RequestValidationError
+from loguru import logger
 from common.exceptions import BusinessException
 from common.exceptionHandlers import (
     business_exception_handler,
@@ -15,7 +14,7 @@ from common.room import RoomManager
 from request_schema import LoginRequest
 from server.connectionManager import ConnectionManager
 from server.server_game import dispatch
-
+import server.handleFunction
 manager = ConnectionManager()
 player_manager=PlayManager()
 room_manager = RoomManager()
@@ -28,10 +27,6 @@ app.add_exception_handler(BusinessException, business_exception_handler) # type:
 app.add_exception_handler(HTTPException, http_exception_handler) # type: ignore
 app.add_exception_handler(RequestValidationError, validation_exception_handler) # type: ignore
 app.add_exception_handler(Exception, unhandled_exception_handler)
-
-@app.get("/")
-def index():
-    return FileResponse("index.html")
 
 app.include_router(router)
 
@@ -46,13 +41,18 @@ async def websocket_endpoint(websocket: WebSocket):
     try:
         while True:
             data = await websocket.receive_json()
-            await dispatch(player_id, data, manager, player_manager, room_manager)
+            # WebSocket 上不能用全局 HTTP 异常处理器，就地捕获并翻译成一条 error 消息，连接保持存活
+            try:
+                await dispatch(player_id, data, manager, player_manager, room_manager)
+            except BusinessException as exc:
+                await manager.send_to_player(player_id, {"type": "error", "message": exc.message})
+            except ValueError as exc:
+                await manager.send_to_player(player_id, {"type": "error", "message": f"参数错误:{exc}"})
+            except Exception as exc:
+                logger.opt(exception=exc).error("WebSocket 处理异常: {}", player_id)
+                await manager.send_to_player(player_id, {"type": "error", "message": "服务器内部错误"})
     except WebSocketDisconnect:
         manager.disconnect(player_id)
-
-
-
-
 
 
 

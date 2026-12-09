@@ -36,7 +36,7 @@ async def dispatch(
     handler = handlers.function.get(msg_type)
     request_cls = REQUEST_TYPES.get(msg_type)
     if handler is None or request_cls is None:
-        await manager.send_to_player(player_id, {"type": "error", "data": {"message": f"未知消息类型:{msg_type}"}})
+        await manager.send_to_player(player_id, {"type": "error", "message": f"未知消息类型:{msg_type}"})
         return
     # player_id 只信连接本身，不取客户端在 data 里传的
     data = dict(message.get("data", {}))

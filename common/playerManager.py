@@ -13,7 +13,7 @@ class PlayManager(BaseModel):
 
     def add_player(self, player: Player) -> bool:
         if player.id in self.players:
-            raise BusinessException("玩家已存在")
+            return True
         self.players[player.id] = player
         return True
 

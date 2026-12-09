@@ -57,7 +57,7 @@ class Room(BaseModel):
         if len(alive_players) == 1 and alive_players[0].id == player.id:
             raise BusinessException("该玩家只能质疑上家")
         # 检查玩家是否拥有这些牌
-        if Counter(cards) - Counter(player.current_pocker):
+        if Counter(card.type for card in cards) - Counter([card.type for card in player.current_pocker]):
             raise BusinessException("玩家没有这些牌")
         # 移除玩家手中的牌
         for card in cards:
@@ -66,6 +66,7 @@ class Room(BaseModel):
         self.current_turn = self._get_next_player(self.current_turn).id
         self.last_cards = cards
         return True
+
 
 
     def start_game(self, player: Player) -> bool:
@@ -158,6 +159,7 @@ class RoomManager(BaseModel):
         self.rooms[room_id] = room
         room.owner_id = player.id
         player.status = PlayerStatus.IN_ROOM
+        player.room_id = room_id
         room.room_id = room_id
         return room
 
@@ -184,10 +186,8 @@ class RoomManager(BaseModel):
             raise BusinessException("游戏已开始,无法加入")
         if player.status != PlayerStatus.IDLE:
             raise BusinessException("玩家不在空闲状态")
-        if player.room_id != room_id:
+        if player.room_id is not None and player.room_id != room_id:
             raise BusinessException("玩家已在别的房间中")
-        if player.room_id == room_id:
-            raise BusinessException("玩家已在房间中")
         if len(room.players) >= 4:
             raise BusinessException("房间已满")
         room.add_player(player)
@@ -198,6 +198,8 @@ class RoomManager(BaseModel):
 
     def list_rooms(self)-> list[Room]:
         return list(self.rooms.values())
+
+
 
     def get_room(self,room_id:str) -> Room|None:
         return self.rooms.get(room_id)

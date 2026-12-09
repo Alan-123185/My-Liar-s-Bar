@@ -47,7 +47,7 @@ class LeaveRoomRequest(CommonRequest):
 
 
 class PlayCardRequest(CommonRequest):
-    type: str = "play_card"
+    type: str = "play_cards"
     player_id: str
     room_id: str
-    card: list[Pocker]
+    card: list[Pocker]|None=None
