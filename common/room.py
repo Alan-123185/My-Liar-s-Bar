@@ -13,17 +13,21 @@ class PlayerSnapshot(BaseModel):
     """快照里的单个玩家，只含公开信息"""
     id: str
     is_alive: bool | None = None
+    is_ready: bool | None = None
     hand_count: int = 0
+    pulls: int = 0   #累计扣动扳机的次数
 
 
 class RoomSnapshot(BaseModel):
     """重连时用来重建牌桌的房间快照（只含公开信息，私有手牌在 Player.current_pocker）"""
     room_id: str | None = None
+    owner_id: str | None = None
     is_start: bool = False
     current_turn: str | None = None
+    last_player: str | None = None
     target_type: int | None = None
     turn_deadline: float | None = None
-    last_cards: list[Pocker] | None = None
+    last_count: int = 0   # 桌上扣着几张（不含牌面，牌面对其他玩家保密）
     players: list[PlayerSnapshot] = []
 
 
@@ -44,18 +48,26 @@ class Room(BaseModel):
 
     def build_snapshot(self) -> RoomSnapshot:
         """按当前房间状态现算一份快照（不缓存，永远是调用那一刻的真相）。"""
+        last_player = None
+        alive_ids = [p.id for p in self.alive_players]
+        if self.is_start and self.current_turn in alive_ids:
+            last_player = self.get_last_player().id
         return RoomSnapshot(
             room_id=self.room_id,
+            owner_id=self.owner_id,
             is_start=self.is_start,
             current_turn=self.current_turn,
+            last_player=last_player,
             target_type=self.target_type,
             turn_deadline=self.turn_deadline,
-            last_cards=self.last_cards,
+            last_count=len(self.last_cards) if self.last_cards else 0,
             players=[
                 PlayerSnapshot(
                     id=p.id,
                     is_alive=p.is_alive,
+                    is_ready=p.is_ready,
                     hand_count=len(p.current_pocker) if p.current_pocker else 0,
+                    pulls=p.pulls,
                 )
                 for p in self.players
             ],
@@ -125,6 +137,7 @@ class Room(BaseModel):
             player.status = PlayerStatus.PLAYING
             player.gun=Gun()
             player.is_alive=True
+            player.pulls=0
         random.shuffle(self.players)
         self.current_turn=self.players[0].id
         self.alive_players = list(self.players)
@@ -159,6 +172,7 @@ class Room(BaseModel):
 
 
     def judge(self,player:Player) :   #返回最后的评判结果以及下一个回合第一个出牌的玩家id
+      player.pulls += 1
       if player.gun.shot():
           next_id = self._get_next_player(player.id).id
           player.is_alive = False

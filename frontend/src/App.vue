@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import ChallengeResult from './ChallengeResult.vue'
 import GameTable from './GameTable.vue'
 import { faces, type ChatMessage, type Player, type Reveal, type RoomAction, type Round, type Seat, type ServerEvent } from './game'
@@ -153,6 +153,26 @@ function onEvent(data: ServerEvent) {
     case 'chat':
       chat.value.push({ player_id: data.player_id, content: data.content })
       break
+    case 'snapshot': {
+      // 断线重连后，用服务端的全量快照覆盖本地状态
+      const snap = data.snapshot
+      roomId.value = snap.room_id ?? ''
+      ownerId.value = snap.owner_id ?? ''
+      seats.value = snap.players.map(p => ({ id: p.id, is_ready: p.is_ready, alive: p.is_alive ?? true, count: p.hand_count, pulls: p.pulls }))
+      if (snap.is_start && snap.current_turn) {
+        round.value = {
+          number: round.value?.number ?? 1, hand: data.current_cards ?? [], target: snap.target_type,
+          turn: snap.current_turn, deadline: snap.turn_deadline ?? 0,
+          lastPlayer: snap.last_player ?? '', lastCount: snap.last_count,
+          total: snap.last_count,
+        }
+      } else {
+        round.value = null
+      }
+      pending.value = ''
+      notice.value = ''
+      break
+    }
   }
 }
 
@@ -172,6 +192,7 @@ async function connect(name: string) {
   if (!response.ok) throw new Error(player.message || '入座失败，请重试。')
   if (player.id !== playerId.value) ownReady = !!player.is_ready
   playerId.value = player.id
+  localStorage.setItem('nickname', player.id)
   const url = new URL('/ws', location.href)
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   url.searchParams.set('player_id', player.id)
@@ -260,6 +281,15 @@ async function copyCode() {
 }
 
 onUnmounted(() => { clearTimeout(copyTimer); socket?.close(); socket = null })
+
+// 刷新后自动用上次的昵称重新登录并重连，后端会推快照恢复牌桌
+onMounted(async () => {
+  const saved = localStorage.getItem('nickname')
+  if (!saved) return
+  nickname.value = saved
+  try { await connect(saved) }
+  catch { connection.value = '未连接' }
+})
 </script>
 
 <template>

@@ -90,3 +90,4 @@ class ChatResponse(CommonResponse):
 class SnapshotResponse(CommonResponse):
     type: str = "snapshot"
     snapshot: RoomSnapshot
+    current_cards: list[Pocker] | None = None   # 重连者自己的手牌（私有）

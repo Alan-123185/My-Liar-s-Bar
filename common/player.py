@@ -13,6 +13,7 @@ class Player(BaseModel):
     current_pocker:list[Pocker]|None=None
     is_alive:bool|None=None
     is_ready:bool|None=None
+    pulls:int=0   #累计扣动扳机的次数
     room_id:str|None=None
     # 玩家状态:空闲,游戏中,在房间
     status:Literal["playing","in_room","idle"]="idle"

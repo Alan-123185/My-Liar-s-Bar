@@ -43,7 +43,10 @@ async def websocket_endpoint(websocket: WebSocket):
     player = player_manager.get_player(player_id)
     room = room_manager.get_room(player.room_id) if player and player.room_id else None
     if room:
-        await manager.send_to_player(player_id, SnapshotResponse(snapshot=room.build_snapshot()).model_dump())
+        await manager.send_to_player(player_id, SnapshotResponse(
+            snapshot=room.build_snapshot(),
+            current_cards=player.current_pocker,
+        ).model_dump())
     try:
         while True:
             data = await websocket.receive_json()

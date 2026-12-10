@@ -47,6 +47,26 @@ export interface Reveal {
   next: string
 }
 
+export interface PlayerSnapshot {
+  id: string
+  is_alive: boolean | null
+  is_ready: boolean | null
+  hand_count: number
+  pulls: number
+}
+
+export interface RoomSnapshot {
+  room_id: string | null
+  owner_id: string | null
+  is_start: boolean
+  current_turn: string | null
+  last_player: string | null
+  target_type: CardType | null
+  turn_deadline: number | null
+  last_count: number
+  players: PlayerSnapshot[]
+}
+
 export type RoomAction = 'create_room' | 'join_room' | 'ready_game' | 'start_game'
   | 'leave_room' | 'play_cards' | 'challenge' | 'chat'
 
@@ -62,3 +82,4 @@ export type ServerEvent =
   | ({ type: 'challenge'; player_id: string; result: boolean; really_cards: Card[]; judge_result: boolean } & NextTurn)
   | { type: 'game_over'; winner_id: string }
   | { type: 'chat'; player_id: string; content: string }
+  | { type: 'snapshot'; snapshot: RoomSnapshot; current_cards: Card[] | null }
