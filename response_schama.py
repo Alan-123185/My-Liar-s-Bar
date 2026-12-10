@@ -1,6 +1,7 @@
 from pydantic import BaseModel
 from common.player import Player
 from common.pocker import Pocker
+from common.room import RoomSnapshot
 
 
 class CommonResponse(BaseModel):
@@ -84,3 +85,8 @@ class ChatResponse(CommonResponse):
     type: str = "chat"
     player_id: str
     content: str
+
+
+class SnapshotResponse(CommonResponse):
+    type: str = "snapshot"
+    snapshot: RoomSnapshot

@@ -9,6 +9,24 @@ from config import PlayerStatus, POCKER_TYPE
 from tool import make_room_id
 
 
+class PlayerSnapshot(BaseModel):
+    """快照里的单个玩家，只含公开信息"""
+    id: str
+    is_alive: bool | None = None
+    hand_count: int = 0
+
+
+class RoomSnapshot(BaseModel):
+    """重连时用来重建牌桌的房间快照（只含公开信息，私有手牌在 Player.current_pocker）"""
+    room_id: str | None = None
+    is_start: bool = False
+    current_turn: str | None = None
+    target_type: int | None = None
+    turn_deadline: float | None = None
+    last_cards: list[Pocker] | None = None
+    players: list[PlayerSnapshot] = []
+
+
 class Room(BaseModel):
     players: list[Player]    #到时候开局把这个打乱
     room_id: str|None=None   #只有一个玩家的时候,房间号为空
@@ -22,6 +40,26 @@ class Room(BaseModel):
     turn_task: Any = None                  #当前回合的超时定时任务
     turn_deadline: float|None = None   #当前回合截止时间戳(供前端倒计时)
     chat_log: list[dict] = []   #房间聊天历史
+
+
+    def build_snapshot(self) -> RoomSnapshot:
+        """按当前房间状态现算一份快照（不缓存，永远是调用那一刻的真相）。"""
+        return RoomSnapshot(
+            room_id=self.room_id,
+            is_start=self.is_start,
+            current_turn=self.current_turn,
+            target_type=self.target_type,
+            turn_deadline=self.turn_deadline,
+            last_cards=self.last_cards,
+            players=[
+                PlayerSnapshot(
+                    id=p.id,
+                    is_alive=p.is_alive,
+                    hand_count=len(p.current_pocker) if p.current_pocker else 0,
+                )
+                for p in self.players
+            ],
+        )
 
 
     def add_player(self,player:Player)-> bool:

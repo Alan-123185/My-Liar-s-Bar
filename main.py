@@ -12,6 +12,7 @@ from common.player import Player
 from common.playerManager import PlayManager
 from common.room import RoomManager
 from request_schema import LoginRequest
+from response_schama import SnapshotResponse
 from server.connectionManager import ConnectionManager
 from server.server_game import dispatch
 import server.handleFunction
@@ -38,6 +39,11 @@ async def websocket_endpoint(websocket: WebSocket):
         await websocket.close()
         return
     await manager.connect(player_id, websocket)
+    # 断线重连：该玩家还在某个房间里，就连上即推一份全量快照，供其重建牌桌
+    player = player_manager.get_player(player_id)
+    room = room_manager.get_room(player.room_id) if player and player.room_id else None
+    if room:
+        await manager.send_to_player(player_id, SnapshotResponse(snapshot=room.build_snapshot()).model_dump())
     try:
         while True:
             data = await websocket.receive_json()
