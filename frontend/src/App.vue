@@ -199,7 +199,7 @@ async function connect(name: string) {
   if (!response.ok) throw new Error(player.message || '入座失败，请重试。')
   if (player.id !== playerId.value) ownReady = !!player.is_ready
   playerId.value = player.id
-  sessionStorage.setItem('nickname', player.id)
+  localStorage.setItem('nickname', player.id)
   const url = new URL('/ws', location.href)
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   url.searchParams.set('player_id', player.id)
@@ -293,7 +293,7 @@ onUnmounted(() => { clearTimeout(copyTimer); socket?.close(); socket = null })
 
 // 刷新后自动用上次的昵称重新登录并重连，后端会推快照恢复牌桌
 onMounted(async () => {
-  const saved = sessionStorage.getItem('nickname')
+  const saved = localStorage.getItem('nickname')
   if (!saved) return
   nickname.value = saved
   try { await connect(saved) }
