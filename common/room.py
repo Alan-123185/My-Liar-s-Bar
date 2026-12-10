@@ -18,9 +18,10 @@ class Room(BaseModel):
     owner_id: str|None = None  #房主id
     pocker_heap: PockerHeap|None = None
     last_cards: list[Pocker]|None = None   #存储上家打出来的牌
-    alive_players: list[Player] = []   #游戏中存活的玩家
-    turn_task: Any = None   #当前回合的超时定时任务
+    alive_players: list[Player] = []       #游戏中存活的玩家
+    turn_task: Any = None                  #当前回合的超时定时任务
     turn_deadline: float|None = None   #当前回合截止时间戳(供前端倒计时)
+    chat_log: list[dict] = []   #房间聊天历史
 
 
     def add_player(self,player:Player)-> bool:
@@ -99,6 +100,8 @@ class Room(BaseModel):
             raise BusinessException("不是该玩家的回合")
         if not player.is_alive:
             raise BusinessException("玩家已死亡,无法挑战")
+        if not self.last_cards:
+            raise BusinessException("本轮还没人出牌")
         # 处理挑战逻辑  这个地方有问题 因为魔术师能够变成任何牌
         return any(
             card.type != self.target_type and card.type != POCKER_TYPE.MAGIC
@@ -118,12 +121,12 @@ class Room(BaseModel):
 
 
     def judge(self,player:Player) :   #返回最后的评判结果以及下一个回合第一个出牌的玩家id
-        if player.gun.shot():
-            player.is_alive=False
-            self.alive_players.remove(player)
-            return True,self._get_next_player(player.id).id
-        return False,player.id
-
+      if player.gun.shot():
+          next_id = self._get_next_player(player.id).id
+          player.is_alive = False
+          self.alive_players.remove(player)
+          return True, next_id
+      return False, player.id
 
     def _get_current_player(self) -> Player:
         for p in self.alive_players:

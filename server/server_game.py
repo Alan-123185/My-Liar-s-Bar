@@ -2,6 +2,7 @@ from common.playerManager import PlayManager
 from common.room import RoomManager
 from request_schema import (
     ChallengeRequest,
+    ChatRequest,
     CreateRoomRequest,
     JoinRoomRequest,
     LeaveRoomRequest,
@@ -22,6 +23,7 @@ REQUEST_TYPES = {
     "start_game": StartGameRequest,
     "challenge": ChallengeRequest,
     "ready_game": ReadyRequest,
+    "chat": ChatRequest,
 }
 
 

@@ -4,9 +4,10 @@ from common.exceptions import BusinessException
 from common.playerManager import PlayManager
 from common.room import RoomManager
 from request_schema import CreateRoomRequest, JoinRoomRequest, LeaveRoomRequest, PlayCardRequest, ChallengeRequest, \
-    StartGameRequest, ReadyRequest
+    StartGameRequest, ReadyRequest, ChatRequest
 from response_schama import CreateRoomResponse, JoinRoomResponse, LeaveRoomResponse, SelfPlayCardResponse, \
-    OtherPlayCardResponse, ChallengeResponse, StartGameResponse, NewTurnResponse, ReadyResponse, GameOverResponse
+    OtherPlayCardResponse, ChallengeResponse, StartGameResponse, NewTurnResponse, ReadyResponse, GameOverResponse, \
+    ChatResponse
 from server.connectionManager import ConnectionManager
 from server.handlers import handlers
 from tool import judge_game_over
@@ -37,10 +38,14 @@ async def handle_join_room(join_room_request:JoinRoomRequest,manager:ConnectionM
     if not player:
         raise BusinessException("玩家不存在")
     room_manager.add_player(room_id,player)
-    players=room_manager.get_room(room_id).players
+    room=room_manager.get_room(room_id)
+    players=room.players
     #进入房间广播出去
-    for player in players:
-        await manager.send_to_player(player.id,JoinRoomResponse(player_list=players,room_id=room_id).model_dump())
+    for p in players:
+        await manager.send_to_player(p.id,JoinRoomResponse(player_list=players,room_id=room_id).model_dump())
+    #把房间的聊天历史回放给刚进房的玩家
+    for msg in room.chat_log:
+        await manager.send_to_player(player.id, msg)
 
 
 
@@ -152,6 +157,7 @@ async def handle_challenge(challenge_request: ChallengeRequest, manager: Connect
         is_die,next_one=room.judge(room.get_last_player())
         room.current_turn=next_one
     really_card = room.last_cards
+    room.last_cards = None
     game_over = judge_game_over(room)
     if game_over:
         # 游戏结束，销掉当前回合的表
@@ -191,3 +197,22 @@ async def handle_ready_game(ready_game_request: ReadyRequest, manager: Connectio
     # 广播给房间里的所有玩家
     for p in room.players:
         await manager.send_to_player(p.id, ReadyResponse(player_id=player.id,is_ready=player.is_ready,player_list=room.players).model_dump())
+
+
+@handlers.register("chat")
+async def handle_chat(chat_request: ChatRequest, manager: ConnectionManager, player_manager: PlayManager, room_manager: RoomManager):
+    """
+    处理聊天请求
+    """
+    player_id = chat_request.player_id
+    player = player_manager.get_player(player_id)
+    if not player:
+        raise BusinessException("玩家不存在")
+    room = room_manager.get_room(chat_request.room_id)
+    if not room:
+        raise BusinessException("房间不存在")
+    # 存进历史并广播给房间里的所有人（随时可聊，不受游戏状态限制）
+    message = ChatResponse(player_id=player.id, content=chat_request.content).model_dump()
+    room.chat_log.append(message)
+    for p in room.players:
+        await manager.send_to_player(p.id, message)

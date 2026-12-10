@@ -78,3 +78,9 @@ class ChallengeResponse(CommonResponse):
     really_cards: list[Pocker]
     current_turn: str
     turn_deadline: float
+
+
+class ChatResponse(CommonResponse):
+    type: str = "chat"
+    player_id: str
+    content: str

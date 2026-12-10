@@ -51,3 +51,10 @@ class PlayCardRequest(CommonRequest):
     player_id: str
     room_id: str
     card: list[Pocker]|None=None
+
+
+class ChatRequest(CommonRequest):
+    type: str = "chat"
+    player_id: str
+    room_id: str
+    content: str = Field(min_length=1, max_length=200)
