@@ -1,0 +1,58 @@
+export type CardType = 0 | 1 | 2 | 3
+export interface Card { type: CardType }
+
+export const faces = {
+  0: { face: '魔', name: '魔术师' },
+  1: { face: '星', name: '星星' },
+  2: { face: '月', name: '月亮' },
+  3: { face: '日', name: '太阳' },
+} as const
+
+export interface Player {
+  id: string
+  is_ready: boolean | null
+}
+
+export interface Seat extends Player {
+  alive: boolean
+  count: number
+  pulls: number
+}
+
+export interface Round {
+  number: number
+  hand: Card[]
+  target: CardType | null
+  turn: string
+  lastPlayer: string
+  lastCount: number
+  total: number
+  deadline: number
+}
+
+export interface Reveal {
+  challenger: string
+  accused: string
+  target: CardType | null
+  cards: Card[]
+  lied: boolean
+  loser: string
+  pulls: number
+  eliminated: boolean
+  next: string
+}
+
+export type RoomAction = 'create_room' | 'join_room' | 'ready_game' | 'start_game'
+  | 'leave_room' | 'play_cards' | 'challenge'
+
+type NextTurn = { current_turn: string; turn_deadline: number }
+export type ServerEvent =
+  | { type: 'error'; message: string }
+  | { type: 'create_room'; room_id: string }
+  | { type: 'join_room'; room_id: string; player_list: Player[] }
+  | { type: 'ready_game'; player_id: string; player_list: Player[] }
+  | { type: 'leave_room'; player_id: string; player_list?: Player[] }
+  | ({ type: 'start_game' | 'new_turn'; current_cards: Card[]; target_type: CardType } & NextTurn)
+  | ({ type: 'play_cards'; player_id: string } & ({card: Card[]} | {card_count: number}) & NextTurn)
+  | ({ type: 'challenge'; player_id: string; result: boolean; really_cards: Card[]; judge_result: boolean } & NextTurn)
+  | { type: 'game_over'; winner_id: string }

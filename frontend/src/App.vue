@@ -1,0 +1,332 @@
+<script setup lang="ts">
+import { computed, onUnmounted, ref } from 'vue'
+import ChallengeResult from './ChallengeResult.vue'
+import GameTable from './GameTable.vue'
+import { faces, type Player, type Reveal, type RoomAction, type Round, type Seat, type ServerEvent } from './game'
+import './tavern.css'
+
+const nickname = ref('')
+const roomInput = ref('')
+const playerId = ref('')
+const roomId = ref('')
+const ownerId = ref('')
+const seats = ref<Seat[]>([])
+const me = computed(() => seats.value.find(p => p.id === playerId.value))
+const isOwner = computed(() => ownerId.value === playerId.value && !!playerId.value)
+const canStart = computed(() => isOwner.value && seats.value.length >= 2 && seats.value.every(p => p.is_ready))
+const round = ref<Round | null>(null)
+const reveal = ref<Reveal | null>(null)
+const winner = ref('')
+const log = ref<string[]>([])
+const notice = ref('')
+const copied = ref(false)
+const pending = ref<RoomAction | ''>('')
+const connection = ref<'未连接' | '连接中' | '已连接' | '连接已断开'>('未连接')
+const locked = computed(() => !!pending.value || connection.value !== '已连接')
+let socket: WebSocket | null = null
+let copyTimer: number
+let ownReady = false
+
+function updateSeats(players: Player[]) {
+  seats.value = players.map(p => ({ ...p, alive: true, count: 0, pulls: 0 }))
+  ownReady = !!me.value?.is_ready
+}
+
+function resetRoom() {
+  roomId.value = ''
+  roomInput.value = ''
+  ownerId.value = ''
+  seats.value = []
+  round.value = null
+  reveal.value = null
+  winner.value = ''
+  log.value = []
+  copied.value = false
+  pending.value = ''
+  notice.value = ''
+}
+
+function onEvent(data: ServerEvent) {
+  switch (data.type) {
+    case 'error':
+      notice.value = data.message
+      pending.value = ''
+      break
+    case 'create_room':
+      roomId.value = data.room_id
+      ownerId.value = playerId.value
+      updateSeats([{ id: playerId.value, is_ready: ownReady }])
+      pending.value = ''
+      break
+    case 'join_room':
+      if (!roomId.value) {
+        ownerId.value = data.player_list[0]?.id ?? ''
+        pending.value = ''
+      }
+      roomId.value = data.room_id
+      updateSeats(data.player_list)
+      break
+    case 'ready_game':
+      updateSeats(data.player_list)
+      if (data.player_id === playerId.value) pending.value = ''
+      break
+    case 'leave_room':
+      if (data.player_id === playerId.value) resetRoom()
+      else {
+        updateSeats(data.player_list ?? [])
+        if (data.player_id === ownerId.value) notice.value = '房主已离开，请返回大厅重新组房。'
+      }
+      break
+    case 'start_game':
+    case 'new_turn': {
+      const number = data.type === 'start_game' ? 1 : (round.value?.number ?? 0) + 1
+      round.value = {
+        number, hand: data.current_cards, target: data.target_type, turn: data.current_turn,
+        deadline: data.turn_deadline, lastPlayer: '', lastCount: 0, total: 0,
+      }
+      seats.value.forEach(p => { p.count = p.alive ? data.current_cards.length : 0 })
+      log.value.push(`第 ${number} 轮开始，指定牌为${faces[data.target_type].name}`)
+      pending.value = ''
+      break
+    }
+    case 'play_cards': {
+      const table = round.value
+      if (!table) return
+      const count = 'card' in data ? data.card.length : data.card_count
+      const player = seats.value.find(p => p.id === data.player_id)
+      if (player) player.count = Math.max(0, player.count - count)
+      if ('card' in data) {
+        for (const card of data.card) {
+          const index = table.hand.findIndex(c => c.type === card.type)
+          if (index >= 0) table.hand.splice(index, 1)
+        }
+        pending.value = ''
+      }
+      table.lastPlayer = data.player_id
+      table.lastCount = count
+      table.total += count
+      table.turn = data.current_turn
+      table.deadline = data.turn_deadline
+      log.value.push(`${data.player_id} 打出 ${count} 张牌`)
+      break
+    }
+    case 'challenge': {
+      const table = round.value
+      if (!table) return
+      const loser = data.result ? table.lastPlayer : data.player_id
+      const player = seats.value.find(p => p.id === loser)
+      if (player) {
+        player.pulls++
+        player.alive = !data.judge_result
+        if (!player.alive) player.count = 0
+      }
+      // 下一轮的私有发牌消息可能紧接着到达，翻牌画面使用本轮快照。
+      reveal.value = {
+        challenger: data.player_id, accused: table.lastPlayer, target: table.target,
+        cards: data.really_cards, lied: data.result, loser, pulls: player?.pulls ?? 1,
+        eliminated: data.judge_result, next: data.current_turn,
+      }
+      log.value.push(`${data.player_id} 质疑 ${table.lastPlayer}，质疑${data.result ? '成功' : '失败'}，${loser}${data.judge_result ? ' 中弹淘汰' : ' 空枪存活'}`)
+      table.turn = data.current_turn
+      table.deadline = data.turn_deadline
+      table.lastPlayer = ''
+      table.lastCount = 0
+      table.total = 0
+      // 淘汰者仍收到公开动作，但不会收到新一轮的指定牌和私有手牌。
+      if (!me.value?.alive && seats.value.filter(p => p.alive).length > 1) {
+        table.number++
+        table.target = null
+        table.hand = []
+        seats.value.forEach(p => { p.count = p.alive ? 5 : 0 })
+        log.value.push(`第 ${table.number} 轮开始`)
+      }
+      pending.value = ''
+      break
+    }
+    case 'game_over':
+      winner.value = data.winner_id
+      log.value.push(`${data.winner_id} 赢得了本局`)
+      pending.value = ''
+      break
+  }
+}
+
+async function connect(name: string) {
+  if (socket?.readyState === WebSocket.OPEN && playerId.value === name) return
+  socket?.close()
+  socket = null
+  connection.value = '连接中'
+  const response = await fetch('/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ player_id: name }),
+  })
+  if (!response.headers.get('content-type')?.includes('application/json')) {
+    throw new Error('无法连接游戏服务器，请重试。')
+  }
+  const player = await response.json()
+  if (!response.ok) throw new Error(player.message || '入座失败，请重试。')
+  if (player.id !== playerId.value) ownReady = !!player.is_ready
+  playerId.value = player.id
+  const url = new URL('/ws', location.href)
+  url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+  url.searchParams.set('player_id', player.id)
+  const ws = new WebSocket(url)
+  socket = ws
+  await new Promise<void>((resolve, reject) => {
+    ws.onopen = () => { connection.value = '已连接'; resolve() }
+    ws.onmessage = event => { if (ws === socket) onEvent(JSON.parse(event.data)) }
+    ws.onerror = () => reject(new Error('无法连接游戏服务器，请重试。'))
+    ws.onclose = () => {
+      if (ws !== socket) return
+      socket = null
+      connection.value = '连接已断开'
+      pending.value = ''
+      notice.value = roomId.value ? '连接已断开，牌桌已停止同步。' : '连接已断开，请重试。'
+      reject(new Error(notice.value))
+    }
+  })
+}
+
+async function reconnect() {
+  if (connection.value === '连接中') return
+  try {
+    await connect(playerId.value)
+    notice.value = '连接已恢复，断线期间的消息无法补发。'
+  } catch {
+    connection.value = '连接已断开'
+    notice.value = '重连失败，请检查服务器后重试。'
+  }
+}
+
+function send(type: RoomAction, extra: Record<string, unknown> = {}) {
+  if (socket?.readyState !== WebSocket.OPEN) throw new Error('连接已断开，请重试。')
+  socket.send(JSON.stringify({ type, data: { player_id: playerId.value, room_id: roomId.value, ...extra } }))
+}
+
+async function enterRoom(type: 'create_room' | 'join_room') {
+  if (pending.value) return
+  const name = nickname.value.trim()
+  const code = roomInput.value.trim().toUpperCase()
+  if (!name) { notice.value = '请先输入你的昵称。'; return }
+  if (type === 'join_room' && !/^[A-Z0-9]{6}$/.test(code)) {
+    notice.value = '请输入 6 位房间号。'
+    return
+  }
+  pending.value = type
+  notice.value = ''
+  try {
+    await connect(name)
+    send(type, type === 'join_room' ? { room_id: code } : {})
+  } catch (error) {
+    if (connection.value === '连接中') connection.value = '未连接'
+    notice.value = error instanceof Error ? error.message : '连接失败，请重试。'
+    pending.value = ''
+  }
+}
+
+function action(type: RoomAction, extra: Record<string, unknown> = {}) {
+  if (locked.value) return
+  pending.value = type
+  notice.value = ''
+  try { send(type, extra) }
+  catch { pending.value = ''; notice.value = '发送失败，请检查连接。' }
+}
+
+function play(indices: number[]) {
+  const table = round.value
+  if (table && table.turn === playerId.value && indices.length >= 1 && indices.length <= 3) {
+    action('play_cards', { card: indices.map(i => table.hand[i]) })
+  }
+}
+
+async function copyCode() {
+  try {
+    await navigator.clipboard.writeText(roomId.value)
+    copied.value = true
+    clearTimeout(copyTimer)
+    copyTimer = window.setTimeout(() => { copied.value = false }, 2000)
+  } catch { notice.value = '请选中房间号，手动复制。' }
+}
+
+onUnmounted(() => { clearTimeout(copyTimer); socket?.close(); socket = null })
+</script>
+
+<template>
+  <div v-if="notice && (!roomId || connection === '已连接')" role="alert" class="notice">
+    {{ notice }}<button aria-label="关闭提示" @click="notice = ''">×</button>
+  </div>
+  <div v-if="roomId && connection !== '已连接'" class="connection-bar">
+    <span role="status">{{ connection === '连接中' ? '正在重新连接…' : notice || '与牌桌的连接已断开' }}</span>
+    <button class="quiet" :disabled="connection === '连接中'" @click="reconnect">重新连接</button>
+  </div>
+  <ChallengeResult v-if="reveal" :result="reveal" :winner="winner" @continue="reveal = null" />
+  <div v-else class="tavern">
+    <header class="topbar" :class="{ 'game-bar': round, 'lobby-bar': !roomId }">
+      <div class="brand-group">
+        <div class="brand"><img v-if="!round" src="/tavern.svg" alt="" width="28" height="28"><span>骗子酒馆</span></div>
+        <span v-if="round" class="room-chip">房间 {{ roomId }}</span>
+      </div>
+      <div v-if="!roomId" class="network" role="status"><i class="dot" :class="{ online: connection === '已连接' }"></i>{{ connection === '已连接' ? '已连接服务器' : connection }}</div>
+      <div v-else class="header-actions">
+        <span v-if="round">第 {{ round.number }} 轮</span>
+        <button v-if="winner" class="quiet" @click="resetRoom">返回大厅</button>
+        <button v-else class="quiet" :disabled="locked || !!round" :title="round ? '对局进行中，无法离开房间' : undefined" @click="action('leave_room', { target_player_id: playerId })">离开房间</button>
+      </div>
+    </header>
+
+    <main v-if="!roomId" class="lobby">
+      <section class="lobby-intro">
+        <h1>骗子酒馆</h1>
+        <p class="tagline">出牌，吹牛，质疑。<br>输的人，扣动扳机。</p>
+        <ol class="rules">
+          <li><div><strong>盖牌出牌</strong>每次打出 1 到 3 张，声称它们都是本轮的指定牌。</div></li>
+          <li><div><strong>质疑上家</strong>不信他？翻开他刚打出的牌，看看是不是在撒谎。</div></li>
+          <li><div><strong>扣动扳机</strong>输的人对自己扣一次左轮，活到最后的人获胜。</div></li>
+        </ol>
+      </section>
+      <section class="entry panel" aria-label="进入房间">
+        <form class="entry-create" @submit.prevent="enterRoom('create_room')">
+          <div class="field"><label for="nick">你的昵称</label><input id="nick" v-model="nickname" maxlength="20" placeholder="输入昵称" autocomplete="nickname" :disabled="!!pending"></div>
+          <button class="primary" :disabled="!!pending">{{ pending === 'create_room' ? '正在创建…' : '创建房间' }}</button>
+        </form>
+        <div class="separator">或者加入朋友的房间</div>
+        <form class="field" @submit.prevent="enterRoom('join_room')">
+          <label for="code">房间号</label>
+          <div class="join-controls"><input id="code" v-model="roomInput" class="code-input" placeholder="6 位房间号" maxlength="6" autocomplete="off" spellcheck="false" :disabled="!!pending">
+            <button class="outline" :disabled="!!pending">{{ pending === 'join_room' ? '正在加入…' : '加入房间' }}</button>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <main v-else-if="!round" class="waiting">
+      <div class="waiting-heading"><h1>等待玩家加入</h1><p>所有人准备后，房主点击开始即可发牌。</p></div>
+      <div class="waiting-columns">
+        <section class="invite panel" aria-label="邀请朋友">
+          <span>房间号</span><strong class="invite-code">{{ roomId }}</strong>
+          <button class="outline" @click="copyCode">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>
+            {{ copied ? '已复制' : '复制房间号' }}
+          </button>
+          <p>把房间号发给朋友，他们在大厅输入即可加入。</p>
+        </section>
+        <section class="seats-panel panel">
+          <div class="seats-heading"><h2>座位</h2><span>{{ seats.length }} / 4 人</span></div>
+          <div v-for="(p, i) in seats" :key="p.id" class="seat" :class="{ own: p.id === playerId }">
+            <span class="avatar" :data-seat="i">{{ Array.from(p.id).at(-1) }}</span>
+            <div class="name-block"><strong>{{ p.id }}</strong><small v-if="p.id === playerId">你</small></div>
+            <span v-if="p.id === ownerId" class="host-badge"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m3 8 4 4 5-7 5 7 4-4-2 11H5z"/></svg>房主</span>
+            <span class="ready-status"><i class="dot" :class="{ online: p.is_ready }"></i>{{ p.is_ready ? '已准备' : '未准备' }}</span>
+          </div>
+          <div v-for="n in 4 - seats.length" :key="'empty' + n" class="seat vacant"><span class="avatar"></span>等待加入…</div>
+          <div class="waiting-actions">
+            <button :class="isOwner ? 'outline' : 'primary'" :disabled="locked" @click="action('ready_game')">{{ me?.is_ready ? '取消准备' : '准备' }}</button>
+            <button v-if="isOwner" class="primary" :disabled="locked || !canStart" @click="action('start_game')">{{ pending === 'start_game' ? '正在发牌…' : '开始游戏' }}</button>
+          </div>
+          <small>至少需要 2 人，全员准备后由房主开始。</small>
+        </section>
+      </div>
+    </main>
+    <GameTable v-else-if="me" :round="round" :me="me" :seats="seats" :log="log" :winner="winner" :locked="locked" @play="play" @challenge="action('challenge')" />
+  </div>
+</template>
