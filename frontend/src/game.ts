@@ -30,6 +30,11 @@ export interface Round {
   deadline: number
 }
 
+export interface ChatMessage {
+  player_id: string
+  content: string
+}
+
 export interface Reveal {
   challenger: string
   accused: string
@@ -43,7 +48,7 @@ export interface Reveal {
 }
 
 export type RoomAction = 'create_room' | 'join_room' | 'ready_game' | 'start_game'
-  | 'leave_room' | 'play_cards' | 'challenge'
+  | 'leave_room' | 'play_cards' | 'challenge' | 'chat'
 
 type NextTurn = { current_turn: string; turn_deadline: number }
 export type ServerEvent =
@@ -56,3 +61,4 @@ export type ServerEvent =
   | ({ type: 'play_cards'; player_id: string } & ({card: Card[]} | {card_count: number}) & NextTurn)
   | ({ type: 'challenge'; player_id: string; result: boolean; really_cards: Card[]; judge_result: boolean } & NextTurn)
   | { type: 'game_over'; winner_id: string }
+  | { type: 'chat'; player_id: string; content: string }

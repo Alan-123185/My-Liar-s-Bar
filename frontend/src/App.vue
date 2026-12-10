@@ -2,7 +2,7 @@
 import { computed, onUnmounted, ref } from 'vue'
 import ChallengeResult from './ChallengeResult.vue'
 import GameTable from './GameTable.vue'
-import { faces, type Player, type Reveal, type RoomAction, type Round, type Seat, type ServerEvent } from './game'
+import { faces, type ChatMessage, type Player, type Reveal, type RoomAction, type Round, type Seat, type ServerEvent } from './game'
 import './tavern.css'
 
 const nickname = ref('')
@@ -18,6 +18,7 @@ const round = ref<Round | null>(null)
 const reveal = ref<Reveal | null>(null)
 const winner = ref('')
 const log = ref<string[]>([])
+const chat = ref<ChatMessage[]>([])
 const notice = ref('')
 const copied = ref(false)
 const pending = ref<RoomAction | ''>('')
@@ -41,6 +42,7 @@ function resetRoom() {
   reveal.value = null
   winner.value = ''
   log.value = []
+  chat.value = []
   copied.value = false
   pending.value = ''
   notice.value = ''
@@ -148,6 +150,9 @@ function onEvent(data: ServerEvent) {
       log.value.push(`${data.winner_id} 赢得了本局`)
       pending.value = ''
       break
+    case 'chat':
+      chat.value.push({ player_id: data.player_id, content: data.content })
+      break
   }
 }
 
@@ -232,6 +237,12 @@ function action(type: RoomAction, extra: Record<string, unknown> = {}) {
   catch { pending.value = ''; notice.value = '发送失败，请检查连接。' }
 }
 
+function say(content: string) {
+  // 聊天与回合无关，不受 locked 限制
+  try { send('chat', { content }) }
+  catch { notice.value = '发送失败，请检查连接。' }
+}
+
 function play(indices: number[]) {
   const table = round.value
   if (table && table.turn === playerId.value && indices.length >= 1 && indices.length <= 3) {
@@ -259,8 +270,7 @@ onUnmounted(() => { clearTimeout(copyTimer); socket?.close(); socket = null })
     <span role="status">{{ connection === '连接中' ? '正在重新连接…' : notice || '与牌桌的连接已断开' }}</span>
     <button class="quiet" :disabled="connection === '连接中'" @click="reconnect">重新连接</button>
   </div>
-  <ChallengeResult v-if="reveal" :result="reveal" :winner="winner" @continue="reveal = null" />
-  <div v-else class="tavern">
+  <div class="tavern">
     <header class="topbar" :class="{ 'game-bar': round, 'lobby-bar': !roomId }">
       <div class="brand-group">
         <div class="brand"><img v-if="!round" src="/tavern.svg" alt="" width="28" height="28"><span>骗子酒馆</span></div>
@@ -327,6 +337,7 @@ onUnmounted(() => { clearTimeout(copyTimer); socket?.close(); socket = null })
         </section>
       </div>
     </main>
-    <GameTable v-else-if="me" :round="round" :me="me" :seats="seats" :log="log" :winner="winner" :locked="locked" @play="play" @challenge="action('challenge')" />
+    <GameTable v-else-if="me" :round="round" :me="me" :seats="seats" :chat="chat" :winner="winner" :locked="locked" @play="play" @challenge="action('challenge')" @chat="say" />
+    <ChallengeResult v-if="reveal" :result="reveal" :winner="winner" @continue="reveal = null" />
   </div>
 </template>
