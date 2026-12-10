@@ -30,12 +30,19 @@ export interface Round {
   deadline: number
 }
 
+export interface RoundIntro {
+  number: number
+  target: CardType
+  handCount: number
+}
+
 export interface ChatMessage {
   player_id: string
   content: string
 }
 
 export interface Reveal {
+  round: number
   challenger: string
   accused: string
   target: CardType | null
@@ -64,6 +71,7 @@ export interface RoomSnapshot {
   target_type: CardType | null
   turn_deadline: number | null
   last_count: number
+  turn: number | null
   players: PlayerSnapshot[]
 }
 
@@ -77,7 +85,8 @@ export type ServerEvent =
   | { type: 'join_room'; room_id: string; player_list: Player[] }
   | { type: 'ready_game'; player_id: string; player_list: Player[] }
   | { type: 'leave_room'; player_id: string; player_list?: Player[] }
-  | ({ type: 'start_game' | 'new_turn'; current_cards: Card[]; target_type: CardType } & NextTurn)
+  | ({ type: 'start_game'; current_cards: Card[]; target_type: CardType; turn: number } & NextTurn)
+  | ({ type: 'new_turn'; current_cards: Card[]; target_type: CardType; turn: number; hand_count: number } & NextTurn)
   | ({ type: 'play_cards'; player_id: string } & ({card: Card[]} | {card_count: number}) & NextTurn)
   | ({ type: 'challenge'; player_id: string; result: boolean; really_cards: Card[]; judge_result: boolean } & NextTurn)
   | { type: 'game_over'; winner_id: string }

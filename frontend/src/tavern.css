@@ -169,9 +169,9 @@ input::placeholder { color: #9c8a6d }
 .hand-heading .avatar { width: 40px; height: 40px }
 .turn-badge { background: var(--line); color: var(--soft); max-width: 100%; overflow-wrap: anywhere }
 .hand-controls { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 20px }
+.opening-underlay .target-face, .opening-underlay .hand-cards { visibility: hidden }
 .hand-cards { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 20px }
-.hand-card { flex-direction: column; gap: 6px; width: 84px; height: 118px; padding: 0; animation: card-deal .24s ease-out backwards; transition: transform .18s ease, border-color .14s }
-@keyframes card-deal { from { opacity: 0; transform: translateY(24px) } to { opacity: 1; transform: none } }
+.hand-card { flex-direction: column; gap: 6px; width: 84px; height: 118px; padding: 0; transition: transform .18s ease, border-color .14s }
 .hand-card small { font: 12px/1.5 'Microsoft YaHei', sans-serif }
 .card-face.magic { background: #3b2a55; color: var(--bright); border-color: #6a4f94 }
 .hand-card:hover:enabled { border-color: var(--bright) }

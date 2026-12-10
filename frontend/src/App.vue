@@ -2,7 +2,8 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import ChallengeResult from './ChallengeResult.vue'
 import GameTable from './GameTable.vue'
-import { faces, type ChatMessage, type Player, type Reveal, type RoomAction, type Round, type Seat, type ServerEvent } from './game'
+import RoundOpening from './RoundOpening.vue'
+import { faces, type ChatMessage, type Player, type Reveal, type RoomAction, type Round, type RoundIntro, type Seat, type ServerEvent } from './game'
 import './tavern.css'
 
 const nickname = ref('')
@@ -15,7 +16,9 @@ const me = computed(() => seats.value.find(p => p.id === playerId.value))
 const isOwner = computed(() => ownerId.value === playerId.value && !!playerId.value)
 const canStart = computed(() => isOwner.value && seats.value.length >= 2 && seats.value.every(p => p.is_ready))
 const round = ref<Round | null>(null)
+const opening = ref<RoundIntro | null>(null)
 const reveal = ref<Reveal | null>(null)
+const onTableOverlay = computed(() => !!(opening.value || reveal.value))
 const winner = ref('')
 const log = ref<string[]>([])
 const chat = ref<ChatMessage[]>([])
@@ -39,6 +42,7 @@ function resetRoom() {
   ownerId.value = ''
   seats.value = []
   round.value = null
+  opening.value = null
   reveal.value = null
   winner.value = ''
   log.value = []
@@ -81,12 +85,14 @@ function onEvent(data: ServerEvent) {
       break
     case 'start_game':
     case 'new_turn': {
-      const number = data.type === 'start_game' ? 1 : (round.value?.number ?? 0) + 1
+      const number = data.turn ?? (data.type === 'start_game' ? 1 : (round.value?.number ?? 0) + 1)
+      const handCount = data.type === 'new_turn' ? data.hand_count ?? data.current_cards.length : data.current_cards.length
       round.value = {
         number, hand: data.current_cards, target: data.target_type, turn: data.current_turn,
         deadline: data.turn_deadline, lastPlayer: '', lastCount: 0, total: 0,
       }
-      seats.value.forEach(p => { p.count = p.alive ? data.current_cards.length : 0 })
+      seats.value.forEach(p => { p.count = p.alive ? handCount : 0 })
+      opening.value = { number, target: data.target_type, handCount }
       log.value.push(`第 ${number} 轮开始，指定牌为${faces[data.target_type].name}`)
       pending.value = ''
       break
@@ -115,6 +121,7 @@ function onEvent(data: ServerEvent) {
     case 'challenge': {
       const table = round.value
       if (!table) return
+      opening.value = null
       const loser = data.result ? table.lastPlayer : data.player_id
       const player = seats.value.find(p => p.id === loser)
       if (player) {
@@ -124,6 +131,7 @@ function onEvent(data: ServerEvent) {
       }
       // 下一轮的私有发牌消息可能紧接着到达，翻牌画面使用本轮快照。
       reveal.value = {
+        round: table.number,
         challenger: data.player_id, accused: table.lastPlayer, target: table.target,
         cards: data.really_cards, lied: data.result, loser, pulls: player?.pulls ?? 1,
         eliminated: data.judge_result, next: data.current_turn,
@@ -134,18 +142,11 @@ function onEvent(data: ServerEvent) {
       table.lastPlayer = ''
       table.lastCount = 0
       table.total = 0
-      // 淘汰者仍收到公开动作，但不会收到新一轮的指定牌和私有手牌。
-      if (!me.value?.alive && seats.value.filter(p => p.alive).length > 1) {
-        table.number++
-        table.target = null
-        table.hand = []
-        seats.value.forEach(p => { p.count = p.alive ? 5 : 0 })
-        log.value.push(`第 ${table.number} 轮开始`)
-      }
       pending.value = ''
       break
     }
     case 'game_over':
+      opening.value = null
       winner.value = data.winner_id
       log.value.push(`${data.winner_id} 赢得了本局`)
       pending.value = ''
@@ -156,14 +157,20 @@ function onEvent(data: ServerEvent) {
     case 'snapshot': {
       // 断线重连后，用服务端的全量快照覆盖本地状态
       const snap = data.snapshot
+      opening.value = null
+      reveal.value = null
       roomId.value = snap.room_id ?? ''
       ownerId.value = snap.owner_id ?? ''
-      seats.value = snap.players.map(p => ({ id: p.id, is_ready: p.is_ready, alive: p.is_alive ?? true, count: p.hand_count, pulls: p.pulls }))
+      seats.value = snap.players.map(p => ({
+        id: p.id, is_ready: p.is_ready, alive: p.is_alive ?? true,
+        count: p.is_alive === false ? 0 : p.hand_count, pulls: p.pulls,
+      }))
       if (snap.is_start && snap.current_turn) {
         round.value = {
-          number: round.value?.number ?? 1, hand: data.current_cards ?? [], target: snap.target_type,
+          number: snap.turn ?? round.value?.number ?? 1,
+          hand: me.value?.alive ? data.current_cards ?? [] : [], target: snap.target_type,
           turn: snap.current_turn, deadline: snap.turn_deadline ?? 0,
-          lastPlayer: snap.last_player ?? '', lastCount: snap.last_count,
+          lastPlayer: snap.last_count ? snap.last_player ?? '' : '', lastCount: snap.last_count,
           total: snap.last_count,
         }
       } else {
@@ -192,7 +199,7 @@ async function connect(name: string) {
   if (!response.ok) throw new Error(player.message || '入座失败，请重试。')
   if (player.id !== playerId.value) ownReady = !!player.is_ready
   playerId.value = player.id
-  localStorage.setItem('nickname', player.id)
+  sessionStorage.setItem('nickname', player.id)
   const url = new URL('/ws', location.href)
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   url.searchParams.set('player_id', player.id)
@@ -206,6 +213,8 @@ async function connect(name: string) {
       if (ws !== socket) return
       socket = null
       connection.value = '连接已断开'
+      opening.value = null
+      reveal.value = null
       pending.value = ''
       notice.value = roomId.value ? '连接已断开，牌桌已停止同步。' : '连接已断开，请重试。'
       reject(new Error(notice.value))
@@ -251,7 +260,7 @@ async function enterRoom(type: 'create_room' | 'join_room') {
 }
 
 function action(type: RoomAction, extra: Record<string, unknown> = {}) {
-  if (locked.value) return
+  if (locked.value || onTableOverlay.value) return
   pending.value = type
   notice.value = ''
   try { send(type, extra) }
@@ -284,7 +293,7 @@ onUnmounted(() => { clearTimeout(copyTimer); socket?.close(); socket = null })
 
 // 刷新后自动用上次的昵称重新登录并重连，后端会推快照恢复牌桌
 onMounted(async () => {
-  const saved = localStorage.getItem('nickname')
+  const saved = sessionStorage.getItem('nickname')
   if (!saved) return
   nickname.value = saved
   try { await connect(saved) }
@@ -301,7 +310,7 @@ onMounted(async () => {
     <button class="quiet" :disabled="connection === '连接中'" @click="reconnect">重新连接</button>
   </div>
   <div class="tavern">
-    <header class="topbar" :class="{ 'game-bar': round, 'lobby-bar': !roomId }">
+    <header class="topbar" :class="{ 'game-bar': round, 'lobby-bar': !roomId }" :inert="onTableOverlay">
       <div class="brand-group">
         <div class="brand"><img v-if="!round" src="/tavern.svg" alt="" width="28" height="28"><span>骗子酒馆</span></div>
         <span v-if="round" class="room-chip">房间 {{ roomId }}</span>
@@ -367,7 +376,10 @@ onMounted(async () => {
         </section>
       </div>
     </main>
-    <GameTable v-else-if="me" :round="round" :me="me" :seats="seats" :chat="chat" :winner="winner" :locked="locked" @play="play" @challenge="action('challenge')" @chat="say" />
-    <ChallengeResult v-if="reveal" :result="reveal" :winner="winner" @continue="reveal = null" />
+    <GameTable v-else-if="me" :round="round" :me="me" :seats="seats" :chat="chat" :winner="winner"
+      :locked="locked || onTableOverlay" :inert="onTableOverlay" :class="{ 'opening-underlay': opening }"
+      @play="play" @challenge="action('challenge')" @chat="say" />
+    <ChallengeResult v-if="reveal" :key="reveal.round" :result="reveal" :winner="winner" :auto-continue="!!opening" @continue="reveal = null" />
+    <RoundOpening v-else-if="opening" :key="opening.number" :intro="opening" @finish="opening = null" />
   </div>
 </template>

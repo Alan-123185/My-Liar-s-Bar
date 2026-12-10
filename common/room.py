@@ -29,6 +29,7 @@ class RoomSnapshot(BaseModel):
     turn_deadline: float | None = None
     last_count: int = 0   # 桌上扣着几张（不含牌面，牌面对其他玩家保密）
     players: list[PlayerSnapshot] = []
+    turn: int | None = None
 
 
 class Room(BaseModel):
@@ -44,6 +45,7 @@ class Room(BaseModel):
     turn_task: Any = None                  #当前回合的超时定时任务
     turn_deadline: float|None = None   #当前回合截止时间戳(供前端倒计时)
     chat_log: list[dict] = []   #房间聊天历史
+    turn:int=0
 
 
     def build_snapshot(self) -> RoomSnapshot:
@@ -71,6 +73,7 @@ class Room(BaseModel):
                 )
                 for p in self.players
             ],
+            turn=self.turn,
         )
 
 
@@ -162,6 +165,7 @@ class Room(BaseModel):
     def new_turn(self):
         alive_players = self.alive_players
         self.pocker_heap = PockerHeap()
+        self.turn+=1
         self.target_type= random.choice([POCKER_TYPE.MOON, POCKER_TYPE.SUN,POCKER_TYPE.STAR])
         # 发牌
         hands = self.pocker_heap.output(len(alive_players))

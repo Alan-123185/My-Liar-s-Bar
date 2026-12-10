@@ -128,7 +128,10 @@ async def handle_begin_game(start_game_request: StartGameRequest, manager: Conne
     # 开局，给先手起表
     start_turn_timer(room, manager, player_manager, room_manager)
     for p in room.players:
-        await manager.send_to_player(p.id, StartGameResponse(target_type=room.target_type,player_id=p.id,current_cards=p.current_pocker,current_turn=room.current_turn,turn_deadline=room.turn_deadline).model_dump())
+        await manager.send_to_player(p.id, StartGameResponse(
+            target_type=room.target_type, player_id=p.id, current_cards=p.current_pocker,
+            current_turn=room.current_turn, turn_deadline=room.turn_deadline, turn=room.turn,
+        ).model_dump())
 
 
 
@@ -173,10 +176,15 @@ async def handle_challenge(challenge_request: ChallengeRequest, manager: Connect
         for p in room.players:
             await manager.send_to_player(p.id, GameOverResponse(winner_id=room.alive_players[0].id).model_dump())
         return
-    # 进入下一轮：重新发牌，逐人发（手牌是私有信息，不能广播）
+    # 存活玩家和观战者都收到新一轮信息，手牌仍逐人发送。
     room.new_turn()
-    for p in room.alive_players:
-        await manager.send_to_player(p.id, NewTurnResponse(player_id=p.id,current_cards=p.current_pocker,target_type=room.target_type,current_turn=room.current_turn,turn_deadline=room.turn_deadline).model_dump())
+    hand_count = len(room.alive_players[0].current_pocker)
+    for p in room.players:
+        await manager.send_to_player(p.id, NewTurnResponse(
+            player_id=p.id, current_cards=p.current_pocker if p.is_alive else [],
+            target_type=room.target_type, current_turn=room.current_turn,
+            turn_deadline=room.turn_deadline, turn=room.turn, hand_count=hand_count,
+        ).model_dump())
 
 
 

@@ -2,8 +2,8 @@
 import { nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { faces, type Card, type Reveal } from './game'
 
-const props = defineProps<{ result: Reveal; winner: string }>()
-defineEmits<{ continue: [] }>()
+const props = defineProps<{ result: Reveal; winner: string; autoContinue: boolean }>()
+const emit = defineEmits<{ continue: [] }>()
 const holes = [[60, 28], [87.7, 44], [87.7, 76], [60, 92], [32.3, 76], [32.3, 44]]
 const stage = ref<'reveal' | 'draw' | 'done'>('reveal')
 // 弹巢转两整圈，再停到本次扣动的那一膛，让指针（顶部）对准它
@@ -15,6 +15,11 @@ let fallback: number
 onMounted(() => { auto = window.setTimeout(pull, 2000) })
 onUnmounted(() => { window.clearTimeout(auto); window.clearTimeout(fallback) })
 watch(stage, async s => { if (s === 'done') { await nextTick(); button.value?.focus({ preventScroll: true }) } })
+watch(() => stage.value === 'done' && props.autoContinue && !props.winner, (shouldContinue, _, onCleanup) => {
+  if (!shouldContinue) return
+  const timer = window.setTimeout(() => emit('continue'), 1800)
+  onCleanup(() => window.clearTimeout(timer))
+})
 
 function mismatch(card: Card) {
   return props.result.target !== null && card.type !== 0 && card.type !== props.result.target

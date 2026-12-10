@@ -20,6 +20,7 @@ class StartGameResponse(CommonResponse):
     target_type:int
     current_turn:str
     turn_deadline:float
+    turn: int
 
 
 class NewTurnResponse(CommonResponse):
@@ -29,6 +30,8 @@ class NewTurnResponse(CommonResponse):
     target_type:int
     current_turn:str
     turn_deadline:float
+    turn: int
+    hand_count: int
 
 
 class JoinRoomResponse(CommonResponse):
