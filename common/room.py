@@ -94,11 +94,10 @@ class Room(BaseModel):
             raise BusinessException("只有房主才能踢人")
         target_player.room_id = None
         target_player.status = PlayerStatus.IDLE
-        if target_player.id == self.owner_id:
-            #随机指定一个房主
-            if len(self.players)>0:
-                self.owner_id = self.players[0].id
+        target_player.is_ready = False
         self.players.remove(target_player)
+        if target_player.id == self.owner_id:
+            self.owner_id = self.players[0].id if self.players else None
         return True
 
 
@@ -141,10 +140,22 @@ class Room(BaseModel):
             player.gun=Gun()
             player.is_alive=True
             player.pulls=0
-        random.shuffle(self.players)
-        self.current_turn=self.players[0].id
         self.alive_players = list(self.players)
+        random.shuffle(self.alive_players)
+        self.current_turn = self.alive_players[0].id
         return True
+
+    def finish_game(self):
+        self.is_start = False
+        self.current_turn = self.target_type = self.turn_deadline = None
+        self.pocker_heap = self.last_cards = None
+        self.turn = 0
+        self.alive_players.clear()
+        for player in self.players:
+            player.status = PlayerStatus.IN_ROOM
+            player.is_ready = False
+            player.is_alive = player.gun = player.current_pocker = None
+            player.pulls = 0
 
 
     def challenge(self, player: Player) -> bool:

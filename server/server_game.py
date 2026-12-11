@@ -24,6 +24,7 @@ REQUEST_TYPES = {
     "challenge": ChallengeRequest,
     "ready_game": ReadyRequest,
     "chat": ChatRequest,
+    "world_chat": ChatRequest
 }
 
 

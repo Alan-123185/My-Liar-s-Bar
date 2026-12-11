@@ -55,8 +55,7 @@ watchPostEffect(onCleanup => {
         <div class="target-flip">
           <span class="card-back opening-back" aria-hidden="true"></span>
           <div class="card-face opening-target-face" :class="{ magic: intro.target === 0 }">
-            <b aria-hidden="true">{{ faces[intro.target].face }}</b>
-            <span>{{ faces[intro.target].name }}</span>
+            <img :src="faces[intro.target].image" :alt="faces[intro.target].name">
           </div>
         </div>
       </div>
@@ -137,15 +136,10 @@ watchPostEffect(onCleanup => {
 .target-flip > * { position: absolute; inset: 0; backface-visibility: hidden }
 
 .opening-target-face {
-  flex-direction: column;
-  gap: 10px;
-  font-size: clamp(38px, 11vw, 62px);
   transform: rotateY(180deg);
   border-color: var(--bright);
   box-shadow: 0 9px 30px #0e09067d;
 }
-
-.opening-target-face span { font: 600 14px/1.3 'Microsoft YaHei', sans-serif }
 
 .opening-back {
   position: relative;

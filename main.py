@@ -12,7 +12,7 @@ from common.player import Player
 from common.playerManager import PlayManager
 from common.room import RoomManager
 from request_schema import LoginRequest
-from response_schama import SnapshotResponse
+from response_schama import SnapshotResponse, WorldPlayerListResponse
 from server.connectionManager import ConnectionManager
 from server.server_game import dispatch
 import server.handleFunction
@@ -62,6 +62,10 @@ async def websocket_endpoint(websocket: WebSocket):
                 await manager.send_to_player(player_id, {"type": "error", "message": "服务器内部错误"})
     except WebSocketDisconnect:
         manager.disconnect(player_id)
+        # 断线时只清理已经回到大厅的玩家；还在房间里的保留，以便重连恢复
+        player = player_manager.get_player(player_id)
+        if player and player.room_id is None:
+            player_manager.remove_player(player)
 
 
 
@@ -77,12 +81,9 @@ async def login(login_request: LoginRequest):
 
 
 @app.post("/world")
-async def world():
+async def world_player():
     """
     查看世界在线人员列表
     """
-    return {
-        "game_name": "Mini Liar's Bar",
-        "version": "1.0",
-        "description": "A mini multiplayer card game where players bluff and challenge each other.",
-    }
+    player_list=player_manager.list_players()
+    return WorldPlayerListResponse(player_list=[WorldPlayerListResponse.SimplePlayer(id=player.id, status=player.status) for player in player_list])

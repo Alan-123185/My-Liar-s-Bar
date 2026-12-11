@@ -45,7 +45,9 @@ function settle() {
       </div>
       <div class="revealed-cards">
         <div v-for="(card, i) in result.cards" :key="i" class="revealed">
-          <div class="card-face reveal-face" :class="{ magic: card.type === 0, mismatch: mismatch(card) }" :style="{ animationDelay: 80 + i * 90 + 'ms' }">{{ faces[card.type].face }}</div>
+          <div class="card-face reveal-face" :class="{ magic: card.type === 0, mismatch: mismatch(card) }" :style="{ animationDelay: 80 + i * 90 + 'ms' }">
+            <img :src="faces[card.type].image" alt="">
+          </div>
           <span :class="{ 'bad-card': mismatch(card) }">
             {{ faces[card.type].name }}<template v-if="card.type === 0">，百搭</template><template v-else-if="result.target !== null">{{ mismatch(card) ? '，不符' : '，符合' }}</template>
           </span>

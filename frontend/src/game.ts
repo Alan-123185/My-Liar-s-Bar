@@ -1,11 +1,16 @@
+import magician from './assets/cards/magician.webp'
+import star from './assets/cards/star.webp'
+import moon from './assets/cards/moon.webp'
+import sun from './assets/cards/sun.webp'
+
 export type CardType = 0 | 1 | 2 | 3
 export interface Card { type: CardType }
 
 export const faces = {
-  0: { face: '魔', name: '魔术师' },
-  1: { face: '星', name: '星星' },
-  2: { face: '月', name: '月亮' },
-  3: { face: '日', name: '太阳' },
+  0: { image: magician, name: '魔术师' },
+  1: { image: star, name: '星星' },
+  2: { image: moon, name: '月亮' },
+  3: { image: sun, name: '太阳' },
 } as const
 
 export interface Player {
@@ -39,6 +44,11 @@ export interface RoundIntro {
 export interface ChatMessage {
   player_id: string
   content: string
+}
+
+export interface WorldPlayer {
+  id: string
+  status: 'idle' | 'in_room' | 'playing'
 }
 
 export interface Reveal {
@@ -76,7 +86,7 @@ export interface RoomSnapshot {
 }
 
 export type RoomAction = 'create_room' | 'join_room' | 'ready_game' | 'start_game'
-  | 'leave_room' | 'play_cards' | 'challenge' | 'chat'
+  | 'leave_room' | 'play_cards' | 'challenge' | 'chat' | 'world_chat'
 
 type NextTurn = { current_turn: string; turn_deadline: number }
 export type ServerEvent =
@@ -90,5 +100,5 @@ export type ServerEvent =
   | ({ type: 'play_cards'; player_id: string } & ({card: Card[]} | {card_count: number}) & NextTurn)
   | ({ type: 'challenge'; player_id: string; result: boolean; really_cards: Card[]; judge_result: boolean } & NextTurn)
   | { type: 'game_over'; winner_id: string }
-  | { type: 'chat'; player_id: string; content: string }
+  | ({ type: 'chat' | 'world_chat' } & ChatMessage)
   | { type: 'snapshot'; snapshot: RoomSnapshot; current_cards: Card[] | null }

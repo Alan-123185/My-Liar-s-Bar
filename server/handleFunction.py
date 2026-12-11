@@ -4,10 +4,10 @@ from common.exceptions import BusinessException
 from common.playerManager import PlayManager
 from common.room import RoomManager
 from request_schema import CreateRoomRequest, JoinRoomRequest, LeaveRoomRequest, PlayCardRequest, ChallengeRequest, \
-    StartGameRequest, ReadyRequest, ChatRequest
+    StartGameRequest, ReadyRequest, ChatRequest, WorldChatRequest, LoginRequest
 from response_schama import CreateRoomResponse, JoinRoomResponse, LeaveRoomResponse, SelfPlayCardResponse, \
     OtherPlayCardResponse, ChallengeResponse, StartGameResponse, NewTurnResponse, ReadyResponse, GameOverResponse, \
-    ChatResponse
+    ChatResponse, LoginResponse, WorldChatResponse
 from server.connectionManager import ConnectionManager
 from server.handlers import handlers
 from tool import judge_game_over
@@ -66,6 +66,8 @@ async def handle_leave_room(leave_room_request:LeaveRoomRequest,manager:Connecti
     if not room:
         raise BusinessException("房间不存在")
     room.remove_player(player,target_player)
+    if not room.players:
+        del room_manager.rooms[room_id]
     # 广播给房间里剩下的人
     for p in room.players:
         await manager.send_to_player(p.id,LeaveRoomResponse(player_list=room.players,room_id=room_id,player_id=target_player.id).model_dump())
@@ -162,20 +164,22 @@ async def handle_challenge(challenge_request: ChallengeRequest, manager: Connect
     really_card = room.last_cards
     room.last_cards = None
     game_over = judge_game_over(room)
-    if game_over:
-        # 游戏结束，销掉当前回合的表
-        cancel_turn_timer(room)
-    else:
+    if not game_over:
         # 结算完进入下一轮，重起表
         start_turn_timer(room, manager, player_manager, room_manager)
-    # 广播给房间里的所有玩家
-    for p in room.players:
-        await manager.send_to_player(p.id, ChallengeResponse(judge_result=is_die,player_id=player.id,result=result,really_cards=really_card,current_turn=room.current_turn,turn_deadline=room.turn_deadline).model_dump())
+    result_message = ChallengeResponse(judge_result=is_die, player_id=player.id, result=result,
+        really_cards=really_card, current_turn=room.current_turn, turn_deadline=room.turn_deadline).model_dump()
     if game_over:
-        # 游戏结束，广播游戏结束消息
-        for p in room.players:
-            await manager.send_to_player(p.id, GameOverResponse(winner_id=room.alive_players[0].id).model_dump())
+        winner_message = GameOverResponse(winner_id=room.alive_players[0].id).model_dump()
+        recipients = [p.id for p in room.players]
+        cancel_turn_timer(room)
+        room.finish_game()
+        for recipient in recipients:
+            await manager.send_to_player(recipient, result_message)
+            await manager.send_to_player(recipient, winner_message)
         return
+    for p in room.players:
+        await manager.send_to_player(p.id, result_message)
     # 存活玩家和观战者都收到新一轮信息，手牌仍逐人发送。
     room.new_turn()
     hand_count = len(room.alive_players[0].current_pocker)
@@ -223,4 +227,35 @@ async def handle_chat(chat_request: ChatRequest, manager: ConnectionManager, pla
     message = ChatResponse(player_id=player.id, content=chat_request.content).model_dump()
     room.chat_log.append(message)
     for p in room.players:
+        await manager.send_to_player(p.id, message)
+
+
+@handlers.register("world_chat")
+async def handle_world_chat(chat_request: WorldChatRequest, manager: ConnectionManager, player_manager: PlayManager, room_manager: RoomManager):
+    """
+    处理世界聊天请求
+    """
+    player_id = chat_request.player_id
+    player = player_manager.get_player(player_id)
+    if not player:
+        raise BusinessException("玩家不存在")
+    # 广播给所有在线玩家
+    message = WorldChatResponse(player_id=player.id, content=chat_request.content).model_dump()
+    for p in player_manager.list_players():
+        await manager.send_to_player(p.id, message)
+
+
+
+@handlers.register("connect_world")
+async def handle_connect_world(chat_request: LoginRequest, manager: ConnectionManager, player_manager: PlayManager, room_manager: RoomManager):
+    """
+    处理连接世界请求
+    """
+    player_id = chat_request.player_id
+    player = player_manager.get_player(player_id)
+    if not player:
+        raise BusinessException("玩家不存在")
+    # 广播给所有在线玩家
+    message = LoginResponse(player_id=player.id).model_dump()
+    for p in player_manager.list_players():
         await manager.send_to_player(p.id, message)

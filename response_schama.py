@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel
 from common.player import Player
 from common.pocker import Pocker
@@ -94,3 +96,29 @@ class SnapshotResponse(CommonResponse):
     type: str = "snapshot"
     snapshot: RoomSnapshot
     current_cards: list[Pocker] | None = None   # 重连者自己的手牌（私有）
+
+
+class LoginResponse(CommonResponse):
+    type: str = "connect_world"
+    player_id: str
+
+
+class WorldChatResponse(CommonResponse):
+    type: str = "world_chat"
+    player_id: str
+    content: str
+
+
+
+class WorldPlayerListResponse(BaseModel):
+
+
+
+    class SimplePlayer(BaseModel):
+        id: str
+        status: Literal['idle','in_room','playing']
+
+
+
+    player_list: list[SimplePlayer]
+

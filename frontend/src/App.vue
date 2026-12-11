@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
 import ChallengeResult from './ChallengeResult.vue'
 import GameTable from './GameTable.vue'
 import RoundOpening from './RoundOpening.vue'
 import VictoryResult from './VictoryResult.vue'
+import WorldDrawer from './WorldDrawer.vue'
 import { faces, type ChatMessage, type Player, type Reveal, type RoomAction, type Round, type RoundIntro, type Seat, type ServerEvent } from './game'
 import './tavern.css'
 
 const nickname = ref('')
+const nicknameInput = useTemplateRef('nicknameInput')
 const roomInput = ref('')
 const playerId = ref('')
 const roomId = ref('')
@@ -24,10 +26,13 @@ const onTableOverlay = computed(() => !!(opening.value || reveal.value || pendin
 const winner = ref('')
 const log = ref<string[]>([])
 const chat = ref<ChatMessage[]>([])
+const worldChat = ref<ChatMessage[]>([])
 const notice = ref('')
 const copied = ref(false)
 const pending = ref<RoomAction | ''>('')
 const connection = ref<'未连接' | '连接中' | '已连接' | '连接已断开'>('未连接')
+const entering = computed(() => !!pending.value || connection.value === '连接中')
+const connected = computed(() => connection.value === '已连接')
 const locked = computed(() => !!pending.value || connection.value !== '已连接')
 let socket: WebSocket | null = null
 let copyTimer: number
@@ -39,6 +44,7 @@ function updateSeats(players: Player[]) {
 }
 
 function resetRoom() {
+  ownReady = false
   roomId.value = ''
   roomInput.value = ''
   ownerId.value = ''
@@ -58,6 +64,12 @@ function resetRoom() {
 function finishVictory() {
   winner.value = pendingWinner.value
   pendingWinner.value = ''
+}
+
+function returnToRoom() {
+  round.value = null
+  winner.value = ''
+  log.value = []
 }
 
 function onEvent(data: ServerEvent) {
@@ -88,7 +100,7 @@ function onEvent(data: ServerEvent) {
       if (data.player_id === playerId.value) resetRoom()
       else {
         updateSeats(data.player_list ?? [])
-        if (data.player_id === ownerId.value) notice.value = '房主已离开，请返回大厅重新组房。'
+        if (data.player_id === ownerId.value) ownerId.value = data.player_list?.[0]?.id ?? ''
       }
       break
     case 'start_game':
@@ -158,17 +170,26 @@ function onEvent(data: ServerEvent) {
       opening.value = null
       // 先播完最后一次质疑和胜利动画，再在牌桌上公布赢家。
       pendingWinner.value = data.winner_id
+      for (const seat of seats.value) seat.is_ready = false
+      ownReady = false
       log.value.push(`${data.winner_id} 赢得了本局`)
       pending.value = ''
       break
     case 'chat':
       chat.value.push({ player_id: data.player_id, content: data.content })
       break
+    case 'world_chat':
+      worldChat.value.push({ player_id: data.player_id, content: data.content })
+      if (worldChat.value.length > 200) worldChat.value.shift()
+      break
     case 'snapshot': {
       // 断线重连后，用服务端的全量快照覆盖本地状态
       const snap = data.snapshot
       opening.value = null
       reveal.value = null
+      pendingWinner.value = ''
+      winner.value = ''
+      if (!snap.is_start) log.value = []
       roomId.value = snap.room_id ?? ''
       ownerId.value = snap.owner_id ?? ''
       seats.value = snap.players.map(p => ({
@@ -207,7 +228,10 @@ async function connect(name: string) {
   }
   const player = await response.json()
   if (!response.ok) throw new Error(player.message || '入座失败，请重试。')
-  if (player.id !== playerId.value) ownReady = !!player.is_ready
+  if (player.id !== playerId.value) {
+    ownReady = !!player.is_ready
+    worldChat.value = []
+  }
   playerId.value = player.id
   sessionStorage.setItem('nickname', player.id)
   const url = new URL('/ws', location.href)
@@ -248,8 +272,9 @@ function send(type: RoomAction, extra: Record<string, unknown> = {}) {
   socket.send(JSON.stringify({ type, data: { player_id: playerId.value, room_id: roomId.value, ...extra } }))
 }
 
-async function enterRoom(type: 'create_room' | 'join_room') {
-  if (pending.value) return
+// 昵称框回车只连接世界频道。创建和加入房间共用这条连接。
+async function enter(type?: 'create_room' | 'join_room') {
+  if (entering.value) return
   const name = nickname.value.trim()
   const code = roomInput.value.trim().toUpperCase()
   if (!name) { notice.value = '请先输入你的昵称。'; return }
@@ -257,11 +282,12 @@ async function enterRoom(type: 'create_room' | 'join_room') {
     notice.value = '请输入 6 位房间号。'
     return
   }
-  pending.value = type
+  nickname.value = name
+  pending.value = type ?? ''
   notice.value = ''
   try {
     await connect(name)
-    send(type, type === 'join_room' ? { room_id: code } : {})
+    if (type) send(type, type === 'join_room' ? { room_id: code } : {})
   } catch (error) {
     if (connection.value === '连接中') connection.value = '未连接'
     notice.value = error instanceof Error ? error.message : '连接失败，请重试。'
@@ -277,9 +303,9 @@ function action(type: RoomAction, extra: Record<string, unknown> = {}) {
   catch { pending.value = ''; notice.value = '发送失败，请检查连接。' }
 }
 
-function say(content: string) {
+function say(content: string, channel: 'chat' | 'world_chat' = 'chat') {
   // 聊天与回合无关，不受 locked 限制
-  try { send('chat', { content }) }
+  try { send(channel, { content }) }
   catch { notice.value = '发送失败，请检查连接。' }
 }
 
@@ -322,14 +348,21 @@ onMounted(async () => {
   <div class="tavern">
     <header class="topbar" :class="{ 'game-bar': round, 'lobby-bar': !roomId }" :inert="onTableOverlay">
       <div class="brand-group">
+        <WorldDrawer v-if="!round" :messages="worldChat" :player-id="playerId" :connected="connected"
+          :connecting="connection === '连接中'" :in-room="!!roomId"
+          @send="say($event, 'world_chat')" @connect="roomId ? reconnect() : nicknameInput?.focus()" />
         <div class="brand"><img v-if="!round" src="/tavern.svg" alt="" width="28" height="28"><span>骗子酒馆</span></div>
         <span v-if="round" class="room-chip">房间 {{ roomId }}</span>
       </div>
-      <div v-if="!roomId" class="network" role="status"><i class="dot" :class="{ online: connection === '已连接' }"></i>{{ connection === '已连接' ? '已连接服务器' : connection }}</div>
-      <div v-else class="header-actions">
+      <div class="header-actions">
+        <div v-if="!round" class="network" role="status" :class="{ connected }">
+          <i class="dot" :class="{ online: connected }"></i>
+          <span>{{ connection }}</span>
+          <strong v-if="connected" :title="playerId">{{ playerId }}</strong>
+        </div>
         <span v-if="round">第 {{ round.number }} 轮</span>
-        <button v-if="winner" class="quiet" @click="resetRoom">返回大厅</button>
-        <button v-else class="quiet" :disabled="locked || !!round" :title="round ? '对局进行中，无法离开房间' : undefined" @click="action('leave_room', { target_player_id: playerId })">离开房间</button>
+        <button v-if="winner" class="primary" :disabled="locked" @click="returnToRoom">再来一局</button>
+        <button v-if="roomId" class="quiet" :disabled="locked || (!!round && !winner)" :title="round && !winner ? '对局进行中，无法离开房间' : undefined" @click="action('leave_room', { target_player_id: playerId })">{{ winner ? '返回大厅' : '离开房间' }}</button>
       </div>
     </header>
 
@@ -344,15 +377,23 @@ onMounted(async () => {
         </ol>
       </section>
       <section class="entry panel" aria-label="进入房间">
-        <form class="entry-create" @submit.prevent="enterRoom('create_room')">
-          <div class="field"><label for="nick">你的昵称</label><input id="nick" v-model="nickname" maxlength="20" placeholder="输入昵称" autocomplete="nickname" :disabled="!!pending"></div>
-          <button class="primary" :disabled="!!pending">{{ pending === 'create_room' ? '正在创建…' : '创建房间' }}</button>
+        <form class="field" @submit.prevent="enter()">
+          <label for="nick">你的昵称</label>
+          <div class="nickname-control">
+            <input id="nick" ref="nicknameInput" v-model="nickname" maxlength="20" placeholder="输入昵称" autocomplete="nickname"
+              enterkeyhint="go" :disabled="entering">
+            <button v-if="!connected || nickname.trim() !== playerId" type="submit" :disabled="entering" title="按 Enter 连接世界频道">
+              {{ connection === '连接中' ? '连接中…' : '连接世界' }}
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M20 5v10H4m6-6-6 6 6 6"/></svg>
+            </button>
+          </div>
         </form>
+        <button class="primary" :disabled="entering" @click="enter('create_room')">{{ pending === 'create_room' ? '正在创建…' : '创建房间' }}</button>
         <div class="separator">或者加入朋友的房间</div>
-        <form class="field" @submit.prevent="enterRoom('join_room')">
+        <form class="field" @submit.prevent="enter('join_room')">
           <label for="code">房间号</label>
-          <div class="join-controls"><input id="code" v-model="roomInput" class="code-input" placeholder="6 位房间号" maxlength="6" autocomplete="off" spellcheck="false" :disabled="!!pending">
-            <button class="outline" :disabled="!!pending">{{ pending === 'join_room' ? '正在加入…' : '加入房间' }}</button>
+          <div class="join-controls"><input id="code" v-model="roomInput" class="code-input" placeholder="6 位房间号" maxlength="6" autocomplete="off" spellcheck="false" :disabled="entering">
+            <button class="outline" :disabled="entering">{{ pending === 'join_room' ? '正在加入…' : '加入房间' }}</button>
           </div>
         </form>
       </section>

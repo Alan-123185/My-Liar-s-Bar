@@ -71,7 +71,10 @@ function say() {
       <section class="felt" aria-label="牌桌">
         <div class="felt-group">
           <span>本轮指定牌</span>
-          <div class="card-face target-face" :aria-label="round.target !== null ? faces[round.target].name : '未知'">{{ round.target !== null ? faces[round.target].face : '？' }}</div>
+          <div class="card-face target-face">
+            <img v-if="round.target !== null" :src="faces[round.target].image" :alt="faces[round.target].name">
+            <span v-else aria-label="未知">？</span>
+          </div>
         </div>
         <div class="felt-group pile">
           <span>{{ round.lastPlayer ? round.lastPlayer + ' 打出了 ' + round.lastCount + ' 张牌' : '等待首位玩家出牌' }}</span>
@@ -98,7 +101,7 @@ function say() {
               :class="{ magic: card.type === 0, selected: selection.includes(i) }"
               :aria-label="faces[card.type].name" :aria-pressed="selection.includes(i)"
               :disabled="locked || mustChallenge || (selection.length >= 3 && !selection.includes(i))" @click="pick(i)">
-              <b>{{ faces[card.type].face }}</b><small>{{ faces[card.type].name }}</small>
+              <img :src="faces[card.type].image" alt="" draggable="false">
             </button>
             <p v-if="!round.hand.length" class="muted">手牌已出完</p>
           </div>
