@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, ref, watchPostEffect } from 'vue'
 import { faces, type RoundIntro } from './game'
 
 defineProps<{ intro: RoundIntro }>()
@@ -12,25 +12,35 @@ const stages = [
 ] as const
 const step = ref(0)
 const stage = computed(() => stages[step.value]!)
-let timer: number
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
-onMounted(() => {
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+watchPostEffect(onCleanup => {
+  const { duration, reducedDuration } = stage.value
+  let timer: number
 
-  function scheduleNext() {
-    timer = window.setTimeout(() => {
-      if (step.value === stages.length - 1) emit('finish')
-      else {
-        step.value++
-        scheduleNext()
-      }
-    }, reduced ? stage.value.reducedDuration : stage.value.duration)
+  function stopWaitingForFrame() {
+    window.cancelAnimationFrame(frame)
+    document.removeEventListener('visibilitychange', startTimer)
   }
 
-  scheduleNext()
-})
+  function startTimer() {
+    stopWaitingForFrame()
+    timer = window.setTimeout(() => {
+      if (step.value === stages.length - 1) emit('finish')
+      else step.value++
+    }, reducedMotion.matches ? reducedDuration : duration)
+  }
 
-onUnmounted(() => window.clearTimeout(timer))
+  // 每个画面等到首帧再计时。后台标签页可能暂停绘制，沿用原来的定时推进。
+  const frame = window.requestAnimationFrame(startTimer)
+  if (document.hidden) startTimer()
+  else document.addEventListener('visibilitychange', startTimer)
+
+  onCleanup(() => {
+    stopWaitingForFrame()
+    window.clearTimeout(timer)
+  })
+})
 </script>
 
 <template>

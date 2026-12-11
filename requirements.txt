@@ -1,4 +1,6 @@
-fastapi==0.165.2
-uvicorn[standard]==0.55.0
-pydantic==2.14.4
-loguru==0.8.0
+# 后端依赖（Python 3.10 兼容：服务器为 Ubuntu 22.04 / Python 3.10.12）
+# 用范围写法，避免锁死在某个需高版本 Python 的版本上
+fastapi>=0.115,<0.163
+uvicorn[standard]>=0.30
+pydantic>=2.7,<3
+loguru>=0.7

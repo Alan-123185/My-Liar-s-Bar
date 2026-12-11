@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import ChallengeResult from './ChallengeResult.vue'
 import GameTable from './GameTable.vue'
 import RoundOpening from './RoundOpening.vue'
+import VictoryResult from './VictoryResult.vue'
 import { faces, type ChatMessage, type Player, type Reveal, type RoomAction, type Round, type RoundIntro, type Seat, type ServerEvent } from './game'
 import './tavern.css'
 
@@ -18,7 +19,8 @@ const canStart = computed(() => isOwner.value && seats.value.length >= 2 && seat
 const round = ref<Round | null>(null)
 const opening = ref<RoundIntro | null>(null)
 const reveal = ref<Reveal | null>(null)
-const onTableOverlay = computed(() => !!(opening.value || reveal.value))
+const pendingWinner = ref('')
+const onTableOverlay = computed(() => !!(opening.value || reveal.value || pendingWinner.value))
 const winner = ref('')
 const log = ref<string[]>([])
 const chat = ref<ChatMessage[]>([])
@@ -44,12 +46,18 @@ function resetRoom() {
   round.value = null
   opening.value = null
   reveal.value = null
+  pendingWinner.value = ''
   winner.value = ''
   log.value = []
   chat.value = []
   copied.value = false
   pending.value = ''
   notice.value = ''
+}
+
+function finishVictory() {
+  winner.value = pendingWinner.value
+  pendingWinner.value = ''
 }
 
 function onEvent(data: ServerEvent) {
@@ -146,8 +154,10 @@ function onEvent(data: ServerEvent) {
       break
     }
     case 'game_over':
+      if (pendingWinner.value || winner.value) break
       opening.value = null
-      winner.value = data.winner_id
+      // 先播完最后一次质疑和胜利动画，再在牌桌上公布赢家。
+      pendingWinner.value = data.winner_id
       log.value.push(`${data.winner_id} 赢得了本局`)
       pending.value = ''
       break
@@ -199,7 +209,7 @@ async function connect(name: string) {
   if (!response.ok) throw new Error(player.message || '入座失败，请重试。')
   if (player.id !== playerId.value) ownReady = !!player.is_ready
   playerId.value = player.id
-  localStorage.setItem('nickname', player.id)
+  sessionStorage.setItem('nickname', player.id)
   const url = new URL('/ws', location.href)
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   url.searchParams.set('player_id', player.id)
@@ -293,7 +303,7 @@ onUnmounted(() => { clearTimeout(copyTimer); socket?.close(); socket = null })
 
 // 刷新后自动用上次的昵称重新登录并重连，后端会推快照恢复牌桌
 onMounted(async () => {
-  const saved = localStorage.getItem('nickname')
+  const saved = sessionStorage.getItem('nickname')
   if (!saved) return
   nickname.value = saved
   try { await connect(saved) }
@@ -379,7 +389,9 @@ onMounted(async () => {
     <GameTable v-else-if="me" :round="round" :me="me" :seats="seats" :chat="chat" :winner="winner"
       :locked="locked || onTableOverlay" :inert="onTableOverlay" :class="{ 'opening-underlay': opening }"
       @play="play" @challenge="action('challenge')" @chat="say" />
-    <ChallengeResult v-if="reveal" :key="reveal.round" :result="reveal" :winner="winner" :auto-continue="!!opening" @continue="reveal = null" />
+    <ChallengeResult v-if="reveal" :key="reveal.round" :result="reveal"
+      :next-scene="pendingWinner ? 'victory' : opening ? 'round' : null" @continue="reveal = null" />
+    <VictoryResult v-else-if="pendingWinner" :winner="pendingWinner" @finish="finishVictory" />
     <RoundOpening v-else-if="opening" :key="opening.number" :intro="opening" @finish="opening = null" />
   </div>
 </template>

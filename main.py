@@ -73,3 +73,16 @@ async def login(login_request: LoginRequest):
     player = Player(id=login_request.player_id)
     player_manager.add_player(player)
     return player
+
+
+
+@app.post("/world")
+async def world():
+    """
+    查看世界在线人员列表
+    """
+    return {
+        "game_name": "Mini Liar's Bar",
+        "version": "1.0",
+        "description": "A mini multiplayer card game where players bluff and challenge each other.",
+    }

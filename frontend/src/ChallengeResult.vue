@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { faces, type Card, type Reveal } from './game'
 
-const props = defineProps<{ result: Reveal; winner: string; autoContinue: boolean }>()
+const props = defineProps<{ result: Reveal; nextScene: 'round' | 'victory' | null }>()
 const emit = defineEmits<{ continue: [] }>()
 const holes = [[60, 28], [87.7, 44], [87.7, 76], [60, 92], [32.3, 76], [32.3, 44]]
 const stage = ref<'reveal' | 'draw' | 'done'>('reveal')
@@ -14,8 +14,8 @@ let fallback: number
 // 翻牌亮完自动扣扳机，不让玩家点
 onMounted(() => { auto = window.setTimeout(pull, 2000) })
 onUnmounted(() => { window.clearTimeout(auto); window.clearTimeout(fallback) })
-watch(stage, async s => { if (s === 'done') { await nextTick(); button.value?.focus({ preventScroll: true }) } })
-watch(() => stage.value === 'done' && props.autoContinue && !props.winner, (shouldContinue, _, onCleanup) => {
+watch(button, el => el?.focus({ preventScroll: true }))
+watch(() => stage.value === 'done' && !!props.nextScene, (shouldContinue, _, onCleanup) => {
   if (!shouldContinue) return
   const timer = window.setTimeout(() => emit('continue'), 1800)
   onCleanup(() => window.clearTimeout(timer))
@@ -67,10 +67,10 @@ function settle() {
         <div v-if="stage === 'done'" class="judgment-copy draw-result" role="status">
           <span>{{ result.loser }} 对自己扣动扳机</span>
           <strong>{{ result.eliminated ? '砰！中弹淘汰' : '咔哒，空枪' }}</strong>
-          <p>已扣 {{ result.pulls }} 次 · <template v-if="winner">{{ winner }} 赢得了本局</template><template v-else>下一轮由{{ result.next }}先出牌</template></p>
+          <p>已扣 {{ result.pulls }} 次<template v-if="nextScene === 'round'"> · 下一轮由{{ result.next }}先出牌</template></p>
         </div>
       </div>
-      <button v-if="stage === 'done'" ref="continueButton" class="primary continue-button" @click="$emit('continue')">继续</button>
+      <button v-if="stage === 'done' && nextScene === 'round'" ref="continueButton" class="primary continue-button" @click="$emit('continue')">继续</button>
     </section>
   </main>
 </template>
