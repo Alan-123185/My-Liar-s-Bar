@@ -17,6 +17,7 @@ class Player(BaseModel):
     room_id:str|None=None
     # 玩家状态:空闲,游戏中,在房间
     status:Literal["playing","in_room","idle"]="idle"
+    is_agent:bool=False   #是否是AI代理玩家
 
 
     def input(self,pocker_list:list[Pocker])->list[Pocker]:

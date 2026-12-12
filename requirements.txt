@@ -4,3 +4,6 @@ fastapi>=0.115,<0.163
 uvicorn[standard]>=0.30
 pydantic>=2.7,<3
 loguru>=0.7
+
+langchain
+langchain-openai

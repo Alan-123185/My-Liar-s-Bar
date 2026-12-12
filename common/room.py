@@ -45,6 +45,7 @@ class Room(BaseModel):
     turn_task: Any = None                  #当前回合的超时定时任务
     turn_deadline: float|None = None   #当前回合截止时间戳(供前端倒计时)
     chat_log: list[dict] = []   #房间聊天历史
+    round_plays: dict[str, int] = {}   #本回合每个玩家打出的张数(player_id -> 张数)
     turn:int=0
 
 
@@ -117,9 +118,13 @@ class Room(BaseModel):
         # 移除玩家手中的牌
         for card in cards:
             player.current_pocker.remove(card)
-        # 更新当前回合
-        self.current_turn = self._get_next_player(self.current_turn).id
+        # 更新当前回合：跳过手牌已出完的玩家，否则会轮到他卡死
+        next_player = self._get_next_player(self.current_turn)
+        while not next_player.current_pocker:
+            next_player = self._get_next_player(next_player.id)
+        self.current_turn = next_player.id
         self.last_cards = cards
+        self.round_plays[player.id] = self.round_plays.get(player.id, 0) + len(cards)
         return True
 
 
@@ -177,6 +182,7 @@ class Room(BaseModel):
         alive_players = self.alive_players
         self.pocker_heap = PockerHeap()
         self.turn+=1
+        self.round_plays = {}
         self.target_type= random.choice([POCKER_TYPE.MOON, POCKER_TYPE.SUN,POCKER_TYPE.STAR])
         # 发牌
         hands = self.pocker_heap.output(len(alive_players))

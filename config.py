@@ -7,7 +7,7 @@ class POCKER_TYPE:
 
 
 
-TURN_TIMEOUT: int = 20  # 每回合限时（秒）
+TURN_TIMEOUT: int = 30  # 每回合限时（秒）
 
 
 class PlayerStatus:

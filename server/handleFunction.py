@@ -1,10 +1,13 @@
 import random
 
+from agent.agentManager import AgentManager
+from agent.agent_player import create_agent_player
 from common.exceptions import BusinessException
+from common.player import Player
 from common.playerManager import PlayManager
 from common.room import RoomManager
 from request_schema import CreateRoomRequest, JoinRoomRequest, LeaveRoomRequest, PlayCardRequest, ChallengeRequest, \
-    StartGameRequest, ReadyRequest, ChatRequest, WorldChatRequest, LoginRequest
+    StartGameRequest, ReadyRequest, ChatRequest, WorldChatRequest, LoginRequest, AddAgentRequest
 from response_schama import CreateRoomResponse, JoinRoomResponse, LeaveRoomResponse, SelfPlayCardResponse, \
     OtherPlayCardResponse, ChallengeResponse, StartGameResponse, NewTurnResponse, ReadyResponse, GameOverResponse, \
     ChatResponse, LoginResponse, WorldChatResponse
@@ -259,3 +262,24 @@ async def handle_connect_world(chat_request: LoginRequest, manager: ConnectionMa
     message = LoginResponse(player_id=player.id).model_dump()
     for p in player_manager.list_players():
         await manager.send_to_player(p.id, message)
+
+
+
+
+@handlers.register("add_agent")
+async def handler_add_agent(add_agent_request: AddAgentRequest, manager:ConnectionManager,agent_manager:AgentManager,room_manager: RoomManager,player_manager: PlayManager, saver):
+    room_id = add_agent_request.room_id
+    name = add_agent_request.player_id
+    player = player_manager.get_player(name)
+    if not player or player.room_id != room_id:
+        raise BusinessException("玩家不存在")
+    room = RoomManager().get_room(room_id)
+    if not room:
+        raise BusinessException("房间不存在")
+    if room.owner_id != add_agent_request.player_id:
+        raise BusinessException("只有房间所有者可以设置AI代理")
+    agent = create_agent_player(name, saver)
+    agent_manager.add_agent(agent)
+    room_manager.add_player(room_id, player=Player(id=name, room_id=room_id,status="in_room",is_agent=True))
+    for p in room.players:
+        await manager.send_to_player(p.id, JoinRoomResponse(player_list=room.players, room_id=room_id).model_dump())

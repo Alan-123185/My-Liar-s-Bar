@@ -233,14 +233,18 @@ async function connect(name: string) {
     worldChat.value = []
   }
   playerId.value = player.id
-  sessionStorage.setItem('nickname', player.id)
+  localStorage.setItem('nickname', player.id)
   const url = new URL('/ws', location.href)
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   url.searchParams.set('player_id', player.id)
   const ws = new WebSocket(url)
   socket = ws
   await new Promise<void>((resolve, reject) => {
-    ws.onopen = () => { connection.value = '已连接'; resolve() }
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: 'connect_world', data: {} }))
+      connection.value = '已连接'
+      resolve()
+    }
     ws.onmessage = event => { if (ws === socket) onEvent(JSON.parse(event.data)) }
     ws.onerror = () => reject(new Error('无法连接游戏服务器，请重试。'))
     ws.onclose = () => {
@@ -329,7 +333,7 @@ onUnmounted(() => { clearTimeout(copyTimer); socket?.close(); socket = null })
 
 // 刷新后自动用上次的昵称重新登录并重连，后端会推快照恢复牌桌
 onMounted(async () => {
-  const saved = sessionStorage.getItem('nickname')
+  const saved = localStorage.getItem('nickname')
   if (!saved) return
   nickname.value = saved
   try { await connect(saved) }

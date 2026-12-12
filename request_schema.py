@@ -66,3 +66,17 @@ class WorldChatRequest(CommonRequest):
     player_id: str
     room_id: str
     content: str = Field(min_length=1, max_length=200)
+
+
+class AddAgentRequest(CommonRequest):
+    type: str = "add_agent"
+    player_id: str
+    room_id: str
+    agent_name: str = Field(min_length=1, max_length=20)
+
+
+class CallAgentRequest(CommonRequest):
+    type: str = "call_agent"
+    player_id: str
+    room_id: str
+    agent_name: str = Field(min_length=1, max_length=20)

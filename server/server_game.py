@@ -8,7 +8,7 @@ from request_schema import (
     LeaveRoomRequest,
     PlayCardRequest,
     ReadyRequest,
-    StartGameRequest,
+    StartGameRequest, LoginRequest, AddAgentRequest,
 )
 from server.connectionManager import ConnectionManager
 from server.handlers import handlers
@@ -24,7 +24,9 @@ REQUEST_TYPES = {
     "challenge": ChallengeRequest,
     "ready_game": ReadyRequest,
     "chat": ChatRequest,
-    "world_chat": ChatRequest
+    "world_chat": ChatRequest,
+    "connect_world": LoginRequest,
+    "add_agent": AddAgentRequest,
 }
 
 

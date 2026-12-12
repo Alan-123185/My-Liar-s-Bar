@@ -20,7 +20,7 @@ const mustChallenge = computed(() => myTurn.value && !!props.round.lastPlayer &&
   opponents.value.every(p => !p.alive || p.count === 0))
 const now = ref(Date.now())
 const seconds = computed(() => Math.max(0, Math.round(props.round.deadline - now.value / 1000)))
-const turnTotal = ref(20)
+const turnTotal = ref(30)
 watch(() => props.round.deadline, () => { now.value = Date.now() }, { flush: 'sync' })
 watch(() => props.round.deadline, d => { turnTotal.value = Math.max(1, Math.round(d - Date.now() / 1000)) }, { immediate: true })
 const urgent = computed(() => !props.winner && !props.locked && seconds.value <= 5)
