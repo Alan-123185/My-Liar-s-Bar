@@ -31,18 +31,20 @@ class RoomSnapshot(BaseModel):
     turn_deadline: float | None = None
     last_count: int = 0   # 桌上扣着几张（不含牌面，牌面对其他玩家保密）
     players: list[PlayerSnapshot] = []
+    seat_order: list[str] = []
     turn: int | None = None
 
 
 class Room(BaseModel):
-    players: list[Player]    #到时候开局把这个打乱
+    players: list[Player]    # 房间加入顺序
     room_id: str|None=None   #只有一个玩家的时候,房间号为空
     is_start: bool = False
     current_turn: str|None=None  #改为存player_id
     target_type: Literal[POCKER_TYPE.MOON, POCKER_TYPE.SUN,POCKER_TYPE.STAR]|None = None
     owner_id: str|None = None  #房主id
     pocker_heap: PockerHeap|None = None
-    last_cards: list[Pocker]|None = None   #存储上家打出来的牌
+    last_cards: dict[str, list[Pocker]]|None = None   # 只保留最近一手：{出牌者ID: 牌列表}
+    seat_order: list[str] = []           # 本局固定座次，淘汰后仍保留原座
     alive_players: list[Player] = []       #游戏中存活的玩家
     turn_task: Any = None                  #该房间唯一的回合驱动任务
     turn_deadline: float|None = None   #当前回合截止时间戳(供前端倒计时)
@@ -56,9 +58,10 @@ class Room(BaseModel):
     def build_snapshot(self) -> RoomSnapshot:
         """按当前房间状态现算一份快照（不缓存，永远是调用那一刻的真相）。"""
         last_player = None
-        alive_ids = [p.id for p in self.alive_players]
-        if self.is_start and self.current_turn in alive_ids:
+        last_count = 0
+        if self.last_cards:
             last_player = self.get_last_player().id
+            last_count = len(self.last_cards[last_player])
         return RoomSnapshot(
             room_id=self.room_id,
             owner_id=self.owner_id,
@@ -67,7 +70,8 @@ class Room(BaseModel):
             last_player=last_player,
             target_type=self.target_type,
             turn_deadline=self.turn_deadline,
-            last_count=len(self.last_cards) if self.last_cards else 0,
+            last_count=last_count,
+            seat_order=self.seat_order,
             players=[
                 PlayerSnapshot(
                     id=p.id,
@@ -129,7 +133,7 @@ class Room(BaseModel):
         while not next_player.current_pocker:
             next_player = self._get_next_player(next_player.id)
         self.current_turn = next_player.id
-        self.last_cards = cards
+        self.last_cards = {player.id: cards}
         self.round_plays[player.id] = self.round_plays.get(player.id, 0) + len(cards)
         return True
 
@@ -153,6 +157,7 @@ class Room(BaseModel):
             player.pulls=0
         self.alive_players = list(self.players)
         random.shuffle(self.alive_players)
+        self.seat_order = [p.id for p in self.alive_players]
         self.current_turn = self.alive_players[0].id
         return True
 
@@ -161,6 +166,7 @@ class Room(BaseModel):
         self.current_turn = self.target_type = self.turn_deadline = None
         self.pocker_heap = self.last_cards = None
         self.turn = 0
+        self.seat_order.clear()
         self.alive_players.clear()
         for player in self.players:
             player.status = PlayerStatus.IN_ROOM
@@ -178,10 +184,10 @@ class Room(BaseModel):
             raise BusinessException("玩家已死亡,无法挑战")
         if not self.last_cards:
             raise BusinessException("本轮还没人出牌")
-        # 处理挑战逻辑  这个地方有问题 因为魔术师能够变成任何牌
+        cards = next(iter(self.last_cards.values()))
         return any(
             card.type != self.target_type and card.type != POCKER_TYPE.MAGIC
-            for card in self.last_cards
+            for card in cards
         )
 
     def new_turn(self):
@@ -189,15 +195,13 @@ class Room(BaseModel):
         self.pocker_heap = PockerHeap()
         self.turn+=1
         self.round_plays = {}
+        self.last_cards = None
         self.last_challenge = None
         self.target_type= random.choice([POCKER_TYPE.MOON, POCKER_TYPE.SUN,POCKER_TYPE.STAR])
         # 发牌
         hands = self.pocker_heap.output(len(alive_players))
         for i, p in enumerate(alive_players):
             p.current_pocker = hands[i]
-
-
-
 
     def judge(self,player:Player) :   #返回最后的评判结果以及下一个回合第一个出牌的玩家id
       player.pulls += 1
@@ -216,10 +220,12 @@ class Room(BaseModel):
 
 
     def get_last_player(self) -> Player:
+        if not self.last_cards:
+            raise BusinessException("本轮还没人出牌")
         for p in self.alive_players:
-            if p.id == self.current_turn:
-                return self.alive_players[(self.alive_players.index(p) - 1) % len(self.alive_players)]
-        raise BusinessException("当前回合玩家不在存活玩家列表中")
+            if p.id in self.last_cards:
+                return p
+        raise BusinessException("上家不在存活玩家列表中")
 
 
     #这个函数用来找某个玩家的下家

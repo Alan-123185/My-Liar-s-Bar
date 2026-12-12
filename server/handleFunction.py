@@ -137,6 +137,7 @@ async def handle_begin_game(start_game_request: StartGameRequest, manager: Conne
     for p in room.players:
         await manager.send_to_player(p.id, StartGameResponse(
             target_type=room.target_type, player_id=p.id, current_cards=p.current_pocker,
+            seat_order=room.seat_order,
             current_turn=room.current_turn, turn_deadline=room.turn_deadline, turn=room.turn,
         ).model_dump())
     # 广播完毕，起这个房间唯一的回合驱动
@@ -160,17 +161,9 @@ async def handle_challenge(challenge_request: ChallengeRequest, manager: Connect
         raise BusinessException("房间不存在")
     # 处理质疑逻辑
     result = room.challenge(player)
-    challenged_id = room.get_last_player().id   #被质疑的上家,须在 current_turn 改变前取
-    is_die:bool
-    if not result:
-        # 如果质疑失败，玩家死亡
-        is_die,next_one=room.judge(player)
-        room.current_turn=next_one
-    else:
-        is_die,next_one=room.judge(room.get_last_player())
-        room.current_turn=next_one
-    really_card = room.last_cards
-    room.last_cards = None
+    challenged = room.get_last_player()
+    really_card = room.last_cards[challenged.id]
+    is_die, room.current_turn = room.judge(challenged if result else player)
     game_over = judge_game_over(room)
     if game_over:
         # 先在裁决时就把终局消息定死（finish_game 会清掉 current_turn/deadline），再放行 loop 让它退出
@@ -189,7 +182,7 @@ async def handle_challenge(challenge_request: ChallengeRequest, manager: Connect
     # new_turn 会清空 last_challenge，所以裁决结果在它之后才写入，存活到下一次 new_turn
     room.last_challenge = {
         "challenger": player.id,
-        "challenged": challenged_id,
+        "challenged": challenged.id,
         "success": result,
         "dead": is_die,
         "real_cards": [card.type for card in really_card] if really_card else [],

@@ -84,6 +84,7 @@ export interface RoomSnapshot {
   last_count: number
   turn: number | null
   players: PlayerSnapshot[]
+  seat_order: string[]
 }
 
 export type RoomAction = 'create_room' | 'join_room' | 'ready_game' | 'start_game'
@@ -96,7 +97,7 @@ export type ServerEvent =
   | { type: 'join_room'; room_id: string; player_list: Player[] }
   | { type: 'ready_game'; player_id: string; player_list: Player[] }
   | { type: 'leave_room'; player_id: string; player_list?: Player[] }
-  | ({ type: 'start_game'; current_cards: Card[]; target_type: CardType; turn: number } & NextTurn)
+  | ({ type: 'start_game'; seat_order: string[]; current_cards: Card[]; target_type: CardType; turn: number } & NextTurn)
   | ({ type: 'new_turn'; current_cards: Card[]; target_type: CardType; turn: number; hand_count: number } & NextTurn)
   | ({ type: 'play_cards'; player_id: string } & ({card: Card[]} | {card_count: number}) & NextTurn)
   | ({ type: 'challenge'; player_id: string; result: boolean; really_cards: Card[]; judge_result: boolean } & NextTurn)

@@ -129,7 +129,7 @@ POCKER_NAME = {
 # 根据房间状态生成提示词方便agent了解现状
 def current_turn_prompt(room:Room)->str:
     current = room._get_current_player()
-    last_player = room.get_last_player()
+    last_player_id = room.get_last_player().id if room.last_cards else None
     # 手牌必须带下标：output 工具按索引出牌
     hand = "、".join(
         f"[{i}]{POCKER_NAME[card.type]}" for i, card in enumerate(current.current_pocker or [])
@@ -137,7 +137,7 @@ def current_turn_prompt(room:Room)->str:
     # 本轮各玩家累计出牌张数（盖着的牌仍可能虚张声势）
     plays = []
     for p in room.alive_players:
-        tag = "（你）" if p.id == current.id else ("（你上家）" if p.id == last_player.id else "")
+        tag = "（你）" if p.id == current.id else ("（你上家）" if p.id == last_player_id else "")
         plays.append(f"玩家 {p.id}{tag} 已打出 {room.round_plays.get(p.id, 0)} 张")
     lines = [
         f"当前是第 {room.turn} 轮，本轮指定牌是「{POCKER_NAME[room.target_type]}」。",

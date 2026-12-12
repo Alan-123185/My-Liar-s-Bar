@@ -6,6 +6,7 @@ import { faces, type ChatMessage, type Round, type Seat } from './game'
 const props = defineProps<{
   round: Round
   seats: Seat[]
+  seatOrder: string[]
   me: Seat
   chat: ChatMessage[]
   winner: string
@@ -13,7 +14,14 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ play: [indices: number[]]; challenge: []; chat: [content: string] }>()
 const selection = ref<number[]>([])
-const opponents = computed(() => props.seats.filter(p => p.id !== props.me.id))
+const opponents = computed(() => {
+  const { seats, seatOrder, me } = props
+  const index = seatOrder?.indexOf(me.id) ?? -1
+  if (index < 0) return seats.filter(p => p.id !== me.id)
+  // 自己固定在下方，其余座位从下家开始，按行动方向从左到右排列。
+  const ids = [...seatOrder.slice(index + 1), ...seatOrder.slice(0, index)]
+  return ids.map(id => seats.find(p => p.id === id)).filter(p => p !== undefined)
+})
 const myTurn = computed(() => props.me.alive && !props.winner && props.round.turn === props.me.id)
 const canAct = computed(() => myTurn.value && !props.locked)
 const mustChallenge = computed(() => myTurn.value && !!props.round.lastPlayer &&

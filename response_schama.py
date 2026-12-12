@@ -18,6 +18,7 @@ class CreateRoomResponse(CommonResponse):
 class StartGameResponse(CommonResponse):
     type:str="start_game"
     player_id:str
+    seat_order: list[str]
     current_cards:list[Pocker]
     target_type:int
     current_turn:str

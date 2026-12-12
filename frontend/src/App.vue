@@ -16,6 +16,7 @@ const playerId = ref('')
 const roomId = ref('')
 const ownerId = ref('')
 const seats = ref<Seat[]>([])
+const seatOrder = ref<string[]>([])
 const me = computed(() => seats.value.find(p => p.id === playerId.value))
 const isOwner = computed(() => ownerId.value === playerId.value && !!playerId.value)
 const canStart = computed(() => isOwner.value && seats.value.length >= 2 && seats.value.every(p => p.is_ready))
@@ -50,6 +51,7 @@ function resetRoom() {
   roomInput.value = ''
   ownerId.value = ''
   seats.value = []
+  seatOrder.value = []
   round.value = null
   opening.value = null
   reveal.value = null
@@ -68,6 +70,7 @@ function finishVictory() {
 }
 
 function returnToRoom() {
+  seatOrder.value = []
   round.value = null
   winner.value = ''
   log.value = []
@@ -107,6 +110,7 @@ function onEvent(data: ServerEvent) {
       break
     case 'start_game':
     case 'new_turn': {
+      if (data.type === 'start_game') seatOrder.value = data.seat_order
       const number = data.turn ?? (data.type === 'start_game' ? 1 : (round.value?.number ?? 0) + 1)
       const handCount = data.type === 'new_turn' ? data.hand_count ?? data.current_cards.length : data.current_cards.length
       round.value = {
@@ -194,6 +198,7 @@ function onEvent(data: ServerEvent) {
       if (!snap.is_start) log.value = []
       roomId.value = snap.room_id ?? ''
       ownerId.value = snap.owner_id ?? ''
+      seatOrder.value = snap.seat_order
       seats.value = snap.players.map(p => ({
         id: p.id, is_ready: p.is_ready, alive: p.is_alive ?? true,
         count: p.is_alive === false ? 0 : p.hand_count, pulls: p.pulls,
@@ -448,7 +453,7 @@ onMounted(async () => {
         </section>
       </div>
     </main>
-    <GameTable v-else-if="me" :round="round" :me="me" :seats="seats" :chat="chat" :winner="winner"
+    <GameTable v-else-if="me" :round="round" :me="me" :seats="seats" :seat-order="seatOrder" :chat="chat" :winner="winner"
       :locked="locked || onTableOverlay" :inert="onTableOverlay" :class="{ 'opening-underlay': opening }"
       @play="play" @challenge="action('challenge')" @chat="say" />
     <ChallengeResult v-if="reveal" :key="reveal.round" :result="reveal"
