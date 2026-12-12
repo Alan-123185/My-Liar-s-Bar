@@ -31,7 +31,9 @@ const seconds = computed(() => Math.max(0, Math.round(props.round.deadline - now
 const turnTotal = ref(30)
 watch(() => props.round.deadline, () => { now.value = Date.now() }, { flush: 'sync' })
 watch(() => props.round.deadline, d => { turnTotal.value = Math.max(1, Math.round(d - Date.now() / 1000)) }, { immediate: true })
-const urgent = computed(() => !props.winner && !props.locked && seconds.value <= 5)
+// AI 回合不计时，前端不显示倒计时
+const aiThinking = computed(() => !!props.seats.find(p => p.id === props.round.turn)?.is_agent)
+const urgent = computed(() => !props.winner && !props.locked && !aiThinking.value && seconds.value <= 5)
 let timer: number
 onMounted(() => { timer = window.setInterval(() => { now.value = Date.now() }, 250) })
 onUnmounted(() => window.clearInterval(timer))
@@ -137,9 +139,10 @@ function say() {
       </form>
       <div class="current-turn">
         <span role="status">{{ winner ? winner + ' 赢得了本局' : '轮到 ' + round.turn }}</span>
-        <span v-if="!winner && !locked" class="countdown" :class="{ urgent }">{{ seconds }} 秒</span>
+        <span v-if="!winner && !locked && aiThinking" class="countdown">AI 思考中…</span>
+        <span v-else-if="!winner && !locked" class="countdown" :class="{ urgent }">{{ seconds }} 秒</span>
       </div>
-      <div v-if="!winner && !locked" class="turn-progress" :class="{ urgent }" aria-hidden="true">
+      <div v-if="!winner && !locked && !aiThinking" class="turn-progress" :class="{ urgent }" aria-hidden="true">
         <i :style="{ width: Math.min(100, Math.max(0, seconds / turnTotal * 100)) + '%' }"></i>
       </div>
     </aside>

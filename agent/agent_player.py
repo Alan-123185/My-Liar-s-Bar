@@ -107,6 +107,7 @@ async def create_agent_player(name:str):
             api_key=settings.DEFAULT_API_KEY,
             model=settings.DEFAULT_MODEL,
             base_url=settings.DEFAULT_BASE_URL,
+            reasoning_effort="none",
         ),
         checkpointer=saver,
         tools=[output, chat, challenge],
@@ -129,20 +130,16 @@ POCKER_NAME = {
 # 根据房间状态生成提示词方便agent了解现状
 def current_turn_prompt(room:Room)->str:
     current = room._get_current_player()
-    last_player_id = room.get_last_player().id if room.last_cards else None
     # 手牌必须带下标：output 工具按索引出牌
     hand = "、".join(
         f"[{i}]{POCKER_NAME[card.type]}" for i, card in enumerate(current.current_pocker or [])
     )
-    # 本轮各玩家累计出牌张数（盖着的牌仍可能虚张声势）
-    plays = []
-    for p in room.alive_players:
-        tag = "（你）" if p.id == current.id else ("（你上家）" if p.id == last_player_id else "")
-        plays.append(f"玩家 {p.id}{tag} 已打出 {room.round_plays.get(p.id, 0)} 张")
+    # 本轮出牌记录：谁在什么时候打了几张，按顺序列出来（盖着的牌仍可能虚张声势）
+    plays = "；".join(room.round_plays) if room.round_plays else "本轮还没有人出牌"
     lines = [
         f"当前是第 {room.turn} 轮，本轮指定牌是「{POCKER_NAME[room.target_type]}」。",
         "存活玩家：" + "、".join(f"玩家 {p.id}（已扣扳机 {p.pulls} 次）" for p in room.alive_players) + "。",
-        "本轮各玩家累计出牌：" + "；".join(plays) + "。",
+        "本轮出牌记录：" + plays + "。",
     ]
     # 质疑裁决结果：上一轮若以质疑收场，这里告诉 AI 谁对谁错、谁出局
     if room.last_challenge:

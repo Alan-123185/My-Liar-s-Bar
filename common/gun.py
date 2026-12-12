@@ -1,11 +1,11 @@
 import random
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class Gun(BaseModel):
 
-    position: int=random.randint(0, 5)  #子弹的位置 随机数
+    position: int = Field(default_factory=lambda: random.randint(0, 5))
 
     def shot(self) -> bool:
         if self.position == 0:

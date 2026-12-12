@@ -49,8 +49,8 @@ class Room(BaseModel):
     turn_task: Any = None                  #该房间唯一的回合驱动任务
     turn_deadline: float|None = None   #当前回合截止时间戳(供前端倒计时)
     turn_event: Any = None                 #当前回合的放行信号(由回合 loop 建,handler 行动落地后触发)
-    chat_log: list[dict] = []   #房间聊天历史
-    round_plays: dict[str, int] = {}   #本回合每个玩家打出的张数(player_id -> 张数)
+    chat_log: list[dict] = []             #房间聊天历史
+    round_plays: list[str] = []          #本轮出牌记录（按时间顺序，每条如“玩家 X 打出 N 张”，new_turn 清空）
     last_challenge: dict | None = None   #最近一次质疑的裁决结果(challenger/challenged/success/dead/real_cards)
     turn:int=0
 
@@ -113,14 +113,18 @@ class Room(BaseModel):
 
 
 
+    def must_challenge(self, player: Player) -> bool:
+        with_cards = [p for p in self.alive_players if p.current_pocker]
+        return len(with_cards) == 1 and with_cards[0].id == player.id
+
+
+
     def play_cards(self, player: Player, cards: list[Pocker]) -> bool:
-        # 判断是否进行强制质疑
         if player.room_id != self.room_id:
             raise BusinessException("玩家不在房间中")
         if player.id != self._get_current_player().id:
             raise BusinessException("不是该玩家的回合")
-        alive_players = [p for p in self.alive_players if p.current_pocker]
-        if len(alive_players) == 1 and alive_players[0].id == player.id:
+        if self.must_challenge(player):
             raise BusinessException("该玩家只能质疑上家")
         # 检查玩家是否拥有这些牌
         if Counter(card.type for card in cards) - Counter([card.type for card in player.current_pocker]):
@@ -134,7 +138,7 @@ class Room(BaseModel):
             next_player = self._get_next_player(next_player.id)
         self.current_turn = next_player.id
         self.last_cards = {player.id: cards}
-        self.round_plays[player.id] = self.round_plays.get(player.id, 0) + len(cards)
+        self.round_plays.append(f"玩家 {player.id} 打出 {len(cards)} 张")
         return True
 
 
@@ -194,7 +198,7 @@ class Room(BaseModel):
         alive_players = self.alive_players
         self.pocker_heap = PockerHeap()
         self.turn+=1
-        self.round_plays = {}
+        self.round_plays = []
         self.last_cards = None
         self.last_challenge = None
         self.target_type= random.choice([POCKER_TYPE.MOON, POCKER_TYPE.SUN,POCKER_TYPE.STAR])

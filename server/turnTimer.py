@@ -2,13 +2,13 @@ import asyncio
 import time
 
 from loguru import logger
-
 from agent.agentManager import agent_manager
 from agent.agent_player import run_agent_turn
 from common.exceptions import BusinessException
+from common.player import Player
 from common.playerManager import PlayManager
 from common.room import Room, RoomManager
-from config import TURN_TIMEOUT
+from config import AI_ACTION_DELAY, AI_TURN_TIMEOUT, TURN_TIMEOUT
 from request_schema import ChallengeRequest, PlayCardRequest
 from server.connectionManager import ConnectionManager
 from server.handlers import handlers
@@ -28,6 +28,12 @@ async def _auto_action(room: Room, player_id: str, manager: ConnectionManager, p
         )
 
 
+async def _delayed_agent_turn(agent, room: Room, player: Player, manager: ConnectionManager, player_manager: PlayManager, room_manager: RoomManager):
+    """AI 的一手：先停一会，让玩家看完开局 / 新一轮的过场动画再行动。"""
+    await asyncio.sleep(AI_ACTION_DELAY)
+    await run_agent_turn(agent, room, player, manager, player_manager, room_manager)
+
+
 async def run_room_loop(room: Room, manager: ConnectionManager, player_manager: PlayManager, room_manager: RoomManager):
     """一个房间唯一的回合驱动：轮谁、等谁的一手、超时兜底、进下一轮。
 
@@ -43,16 +49,27 @@ async def run_room_loop(room: Room, manager: ConnectionManager, player_manager: 
         # 轮到 AI 就让它一边想，loop 一边等它
         agent = agent_manager.agents.get(player.id) if player.is_agent else None
         thinker = None
-        if agent is not None:
+        if player.is_agent and room.last_cards and room.must_challenge(player):
+            # 只剩 AI 有手牌，直接质疑，跳过等待和模型调用。
             thinker = asyncio.create_task(
-                run_agent_turn(agent, room, player, manager, player_manager, room_manager)
+                handlers.function["challenge"](
+                    ChallengeRequest(room_id=room.room_id, player_id=player.id),
+                    manager, player_manager, room_manager,
+                )
+            )
+        elif agent is not None:
+            thinker = asyncio.create_task(
+                _delayed_agent_turn(agent, room, player, manager, player_manager, room_manager)
             )
         waiter = asyncio.create_task(event.wait())
         watch = {waiter, thinker} if thinker is not None else {waiter}
-        # turn_deadline 由 handler 推进回合时用 arm_turn_deadline 设好（也就是广播出去的值）；
-        # 还没设过就退回一整个回合的时长
-        remaining = (room.turn_deadline or 0) - time.time()
-        await asyncio.wait(watch, timeout=remaining if remaining > 0 else TURN_TIMEOUT, return_when=asyncio.FIRST_COMPLETED)
+        # AI 不计时（但给个保险丝防止网关挂起把房间卡死）；人类按 turn_deadline 倒计时，没设过就退回一整个回合时长
+        if player.is_agent:
+            timeout = AI_TURN_TIMEOUT
+        else:
+            remaining = (room.turn_deadline or 0) - time.time()
+            timeout = remaining if remaining > 0 else TURN_TIMEOUT
+        await asyncio.wait(watch, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
         # 先把 AI 余下的思考停掉并等它收尾，再去判断这一手是否已经落地
         waiter.cancel()
         if thinker is not None:
