@@ -1,6 +1,8 @@
 import random
 from typing import Any, Counter, Literal
 from pydantic import BaseModel
+
+from agent.agentManager import agent_manager
 from common.exceptions import BusinessException
 from common.gun import Gun
 from common.player import Player
@@ -94,6 +96,8 @@ class Room(BaseModel):
             raise BusinessException("游戏已开始,无法踢人")
         if player.id != target_player.id and player.id != self.owner_id:
             raise BusinessException("只有房主才能踢人")
+        if target_player.is_agent:
+            agent_manager.remove_agent(target_player.id)
         target_player.room_id = None
         target_player.status = PlayerStatus.IDLE
         target_player.is_ready = False

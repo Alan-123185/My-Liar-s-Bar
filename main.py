@@ -1,7 +1,6 @@
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, APIRouter, HTTPException
 from fastapi.exceptions import RequestValidationError
 from loguru import logger
-from agent.agentManager import AgentManager
 from common.exceptions import BusinessException
 from common.exceptionHandlers import (
     business_exception_handler,
@@ -20,7 +19,7 @@ import server.handleFunction
 manager = ConnectionManager()
 player_manager=PlayManager()
 room_manager = RoomManager()
-agent_manager=AgentManager()
+
 app = FastAPI()
 
 router = APIRouter(prefix="/Mini Liar's Bar", tags=["My Liar's Bar"])
