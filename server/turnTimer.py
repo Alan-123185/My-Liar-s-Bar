@@ -1,6 +1,7 @@
 import asyncio
 import time
 
+from agent.agent_player import wake_agent
 from common.exceptions import BusinessException
 from common.playerManager import PlayManager
 from common.room import Room, RoomManager
@@ -39,6 +40,8 @@ def start_turn_timer(room: Room, manager: ConnectionManager, player_manager: Pla
     room.turn_task = asyncio.create_task(
         _on_timeout(room, room.current_turn, manager, player_manager, room_manager)
     )
+    # 如果轮到 AI 玩家，就在后台把它叫起来（与超时表并行，谁先动谁生效）
+    wake_agent(room, manager, player_manager, room_manager)
 
 
 def cancel_turn_timer(room: Room):

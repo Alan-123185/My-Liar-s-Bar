@@ -1,7 +1,6 @@
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, APIRouter, HTTPException
 from fastapi.exceptions import RequestValidationError
 from loguru import logger
-
 from agent.agentManager import AgentManager
 from common.exceptions import BusinessException
 from common.exceptionHandlers import (
@@ -13,7 +12,7 @@ from common.exceptionHandlers import (
 from common.player import Player
 from common.playerManager import PlayManager
 from common.room import RoomManager
-from request_schema import LoginRequest, AddAgentRequest
+from request_schema import LoginRequest
 from response_schama import SnapshotResponse, WorldPlayerListResponse
 from server.connectionManager import ConnectionManager
 from server.server_game import dispatch
@@ -80,18 +79,6 @@ async def login(login_request: LoginRequest):
     player = Player(id=login_request.player_id)
     player_manager.add_player(player)
     return player
-
-
-@app.post("/agent_player")
-async def set_agent_player(add_agent_request: AddAgentRequest):
-    """
-    设置玩家为AI代理
-    """
-    player = player_manager.get_player(add_agent_request.player_id)
-    if not player:
-        raise HTTPException(status_code=404, detail="玩家不存在")
-
-    return {"message": f"玩家 {name} 已设置为AI代理"}
 
 
 

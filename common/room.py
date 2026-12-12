@@ -46,6 +46,7 @@ class Room(BaseModel):
     turn_deadline: float|None = None   #当前回合截止时间戳(供前端倒计时)
     chat_log: list[dict] = []   #房间聊天历史
     round_plays: dict[str, int] = {}   #本回合每个玩家打出的张数(player_id -> 张数)
+    last_challenge: dict | None = None   #最近一次质疑的裁决结果(challenger/challenged/success/dead/real_cards)
     turn:int=0
 
 
@@ -183,6 +184,7 @@ class Room(BaseModel):
         self.pocker_heap = PockerHeap()
         self.turn+=1
         self.round_plays = {}
+        self.last_challenge = None
         self.target_type= random.choice([POCKER_TYPE.MOON, POCKER_TYPE.SUN,POCKER_TYPE.STAR])
         # 发牌
         hands = self.pocker_heap.output(len(alive_players))

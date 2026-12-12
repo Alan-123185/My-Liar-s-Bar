@@ -1,6 +1,6 @@
 import random
 
-from agent.agentManager import AgentManager
+from agent.agentManager import AgentManager, agent_manager
 from agent.agent_player import create_agent_player
 from common.exceptions import BusinessException
 from common.player import Player
@@ -156,6 +156,7 @@ async def handle_challenge(challenge_request: ChallengeRequest, manager: Connect
         raise BusinessException("房间不存在")
     # 处理质疑逻辑
     result = room.challenge(player)
+    challenged_id = room.get_last_player().id   #被质疑的上家,须在 current_turn 改变前取
     is_die:bool
     if not result:
         # 如果质疑失败，玩家死亡
@@ -185,6 +186,14 @@ async def handle_challenge(challenge_request: ChallengeRequest, manager: Connect
         await manager.send_to_player(p.id, result_message)
     # 存活玩家和观战者都收到新一轮信息，手牌仍逐人发送。
     room.new_turn()
+    # new_turn 会清空 last_challenge，所以裁决结果在它之后才写入，存活到下一次 new_turn
+    room.last_challenge = {
+        "challenger": player.id,
+        "challenged": challenged_id,
+        "success": result,
+        "dead": is_die,
+        "real_cards": [card.type for card in really_card] if really_card else [],
+    }
     hand_count = len(room.alive_players[0].current_pocker)
     for p in room.players:
         await manager.send_to_player(p.id, NewTurnResponse(
@@ -267,19 +276,21 @@ async def handle_connect_world(chat_request: LoginRequest, manager: ConnectionMa
 
 
 @handlers.register("add_agent")
-async def handler_add_agent(add_agent_request: AddAgentRequest, manager:ConnectionManager,agent_manager:AgentManager,room_manager: RoomManager,player_manager: PlayManager, saver):
+async def handler_add_agent(add_agent_request: AddAgentRequest, manager:ConnectionManager, player_manager: PlayManager, room_manager: RoomManager):
     room_id = add_agent_request.room_id
-    name = add_agent_request.player_id
-    player = player_manager.get_player(name)
-    if not player or player.room_id != room_id:
+    requester = player_manager.get_player(add_agent_request.player_id)
+    if not requester or requester.room_id != room_id:
         raise BusinessException("玩家不存在")
-    room = RoomManager().get_room(room_id)
+    room = room_manager.get_room(room_id)
     if not room:
         raise BusinessException("房间不存在")
     if room.owner_id != add_agent_request.player_id:
         raise BusinessException("只有房间所有者可以设置AI代理")
-    agent = create_agent_player(name, saver)
+    name = add_agent_request.agent_name
+    agent = await create_agent_player(name)
     agent_manager.add_agent(agent)
-    room_manager.add_player(room_id, player=Player(id=name, room_id=room_id,status="in_room",is_agent=True))
+    player = Player(id=name, is_agent=True,is_ready=True)
+    player_manager.add_player(player)
+    room_manager.add_player(room_id, player)
     for p in room.players:
         await manager.send_to_player(p.id, JoinRoomResponse(player_list=room.players, room_id=room_id).model_dump())

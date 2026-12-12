@@ -8,7 +8,10 @@ class AgentManager(BaseModel):
 
 
     def add_agent(self,agent):
+        if self.agents.get(agent.name):
+            raise BusinessException("代理已存在")
         self.agents[agent.name]=agent
+
 
 
     def remove_agent(self,agent):
@@ -18,8 +21,6 @@ class AgentManager(BaseModel):
         raise BusinessException("代理不存在")
 
 
-    def call_agent(self,agent_name:str,):
-        if agent_name not in self.agents:
-            raise BusinessException("代理不存在")
-        agent=self.agents[agent_name]
-        return agent.call(**kwargs)
+
+# 全局单例：agent_player / handler 直接引用它，避免再从 main 导入造成循环依赖
+agent_manager = AgentManager()
