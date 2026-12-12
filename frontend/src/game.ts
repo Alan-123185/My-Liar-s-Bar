@@ -16,6 +16,7 @@ export const faces = {
 export interface Player {
   id: string
   is_ready: boolean | null
+  is_agent?: boolean
 }
 
 export interface Seat extends Player {
@@ -86,7 +87,7 @@ export interface RoomSnapshot {
 }
 
 export type RoomAction = 'create_room' | 'join_room' | 'ready_game' | 'start_game'
-  | 'leave_room' | 'play_cards' | 'challenge' | 'chat' | 'world_chat'
+  | 'leave_room' | 'play_cards' | 'challenge' | 'chat' | 'world_chat' | 'add_agent'
 
 type NextTurn = { current_turn: string; turn_deadline: number }
 export type ServerEvent =

@@ -135,6 +135,9 @@ input::placeholder { color: #9c8a6d }
 .ready-status { font-size: 13px }
 .waiting-actions { gap: 12px; flex-wrap: wrap; margin-top: 4px }
 .waiting-actions .primary { padding-inline: 32px }
+.ai-badge { flex: none; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--bright); border: 1px solid var(--edge); background: var(--inset) }
+.agent-add { border-top: 1px solid var(--line); padding-top: 16px }
+.agent-add label { color: var(--muted); font-size: 14px }
 
 /* 牌桌 */
 .game-bar { padding: 12px 32px; flex-wrap: wrap }

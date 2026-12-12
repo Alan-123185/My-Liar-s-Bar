@@ -11,6 +11,7 @@ import './tavern.css'
 const nickname = ref('')
 const nicknameInput = useTemplateRef('nicknameInput')
 const roomInput = ref('')
+const agentName = ref('')
 const playerId = ref('')
 const roomId = ref('')
 const ownerId = ref('')
@@ -89,6 +90,7 @@ function onEvent(data: ServerEvent) {
         ownerId.value = data.player_list[0]?.id ?? ''
         pending.value = ''
       }
+      if (pending.value === 'add_agent') pending.value = ''
       roomId.value = data.room_id
       updateSeats(data.player_list)
       break
@@ -307,6 +309,13 @@ function action(type: RoomAction, extra: Record<string, unknown> = {}) {
   catch { pending.value = ''; notice.value = '发送失败，请检查连接。' }
 }
 
+function addAgent() {
+  const name = agentName.value.trim()
+  if (!name) { notice.value = '请先给 AI 玩家起个名字。'; return }
+  if (name.length > 20) { notice.value = '名字最多 20 个字符。'; return }
+  action('add_agent', { agent_name: name })
+}
+
 function say(content: string, channel: 'chat' | 'world_chat' = 'chat') {
   // 聊天与回合无关，不受 locked 限制
   try { send(channel, { content }) }
@@ -419,10 +428,18 @@ onMounted(async () => {
           <div v-for="(p, i) in seats" :key="p.id" class="seat" :class="{ own: p.id === playerId }">
             <span class="avatar" :data-seat="i">{{ Array.from(p.id).at(-1) }}</span>
             <div class="name-block"><strong>{{ p.id }}</strong><small v-if="p.id === playerId">你</small></div>
+            <span v-if="p.is_agent" class="ai-badge">AI</span>
             <span v-if="p.id === ownerId" class="host-badge"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m3 8 4 4 5-7 5 7 4-4-2 11H5z"/></svg>房主</span>
             <span class="ready-status"><i class="dot" :class="{ online: p.is_ready }"></i>{{ p.is_ready ? '已准备' : '未准备' }}</span>
           </div>
           <div v-for="n in 4 - seats.length" :key="'empty' + n" class="seat vacant"><span class="avatar"></span>等待加入…</div>
+          <form v-if="isOwner && seats.length < 4" class="field agent-add" @submit.prevent="addAgent">
+            <label for="agent-name">添加 AI 玩家</label>
+            <div class="join-controls">
+              <input id="agent-name" v-model="agentName" maxlength="20" placeholder="AI 玩家名字" :disabled="locked">
+              <button class="outline" :disabled="locked || !agentName.trim()">{{ pending === 'add_agent' ? '正在添加…' : '添加 AI' }}</button>
+            </div>
+          </form>
           <div class="waiting-actions">
             <button :class="isOwner ? 'outline' : 'primary'" :disabled="locked" @click="action('ready_game')">{{ me?.is_ready ? '取消准备' : '准备' }}</button>
             <button v-if="isOwner" class="primary" :disabled="locked || !canStart" @click="action('start_game')">{{ pending === 'start_game' ? '正在发牌…' : '开始游戏' }}</button>
