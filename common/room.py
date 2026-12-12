@@ -44,8 +44,9 @@ class Room(BaseModel):
     pocker_heap: PockerHeap|None = None
     last_cards: list[Pocker]|None = None   #存储上家打出来的牌
     alive_players: list[Player] = []       #游戏中存活的玩家
-    turn_task: Any = None                  #当前回合的超时定时任务
+    turn_task: Any = None                  #该房间唯一的回合驱动任务
     turn_deadline: float|None = None   #当前回合截止时间戳(供前端倒计时)
+    turn_event: Any = None                 #当前回合的放行信号(由回合 loop 建,handler 行动落地后触发)
     chat_log: list[dict] = []   #房间聊天历史
     round_plays: dict[str, int] = {}   #本回合每个玩家打出的张数(player_id -> 张数)
     last_challenge: dict | None = None   #最近一次质疑的裁决结果(challenger/challenged/success/dead/real_cards)

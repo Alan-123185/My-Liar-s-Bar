@@ -1,5 +1,3 @@
-import asyncio
-
 from langchain.agents import create_agent
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import InMemorySaver
@@ -10,7 +8,6 @@ from agent.Prompt import BASE_PROMPT
 from agent.Settings import settings
 from langchain.tools import tool, ToolRuntime
 
-from agent.agentManager import agent_manager
 from common.exceptions import BusinessException
 from common.player import Player
 from common.playerManager import PlayManager
@@ -163,8 +160,8 @@ def current_turn_prompt(room:Room)->str:
 
 
 
-async def _run_agent_once(agent, room:Room, player:Player, manager:ConnectionManager, player_manager:PlayManager, room_manager:RoomManager):
-    """把一个 AI 玩家叫起来行动一次"""
+async def run_agent_turn(agent, room:Room, player:Player, manager:ConnectionManager, player_manager:PlayManager, room_manager:RoomManager):
+    """让一个 AI 玩家行动一手（由房间的回合 loop 调用）"""
     context = TalkContext(
         player=player, room=room, manager=manager,
         player_manager=player_manager, room_manager=room_manager,
@@ -177,18 +174,3 @@ async def _run_agent_once(agent, room:Room, player:Player, manager:ConnectionMan
         )
     except Exception as exc:
         logger.opt(exception=exc).error("AI 玩家行动失败: {}", player.id)
-
-
-
-
-def wake_agent(room:Room, manager:ConnectionManager, player_manager:PlayManager, room_manager:RoomManager):
-    """如果当前回合是 AI 玩家，就在后台把它叫起来（不阻塞当前请求）"""
-    if not room.is_start or not room.current_turn:
-        return
-    player = room._get_current_player()
-    if not player or not player.is_agent:
-        return
-    agent = agent_manager.agents.get(player.id)
-    if agent is None:
-        return
-    asyncio.create_task(_run_agent_once(agent, room, player, manager, player_manager, room_manager))
